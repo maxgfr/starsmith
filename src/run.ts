@@ -6,6 +6,7 @@ import type { Config } from "./config.js";
 import { STATE_PATH } from "./constants.js";
 import type { GraphqlFn, RestFn } from "./github/client.js";
 import { commitFiles, type FileChange } from "./github/commit.js";
+import { indexSkills } from "./github/skills.js";
 import { fetchStars } from "./github/stars.js";
 import { messages } from "./i18n/index.js";
 import { log } from "./log.js";
@@ -13,6 +14,7 @@ import { badgesFor } from "./pipeline/badges.js";
 import { filterRepos } from "./pipeline/filter.js";
 import { type GroupMode, groupEntries } from "./pipeline/group.js";
 import { byStarredDesc } from "./pipeline/sort.js";
+import { renderAgents } from "./render/agents.js";
 import { renderFeed } from "./render/feed.js";
 import { shieldsText, UPDATED, UPDATED_BADGE } from "./render/format.js";
 import { renderHtml } from "./render/html.js";
@@ -152,7 +154,22 @@ export async function run(options: RunOptions): Promise<RunResult> {
   });
   const labelOf = (name: string) => groupLabel(name, t);
   const json = jsonRepos(groups, labelOf, config.starFormat);
+  if (config.skillScanLimit && options.rest && (config.htmlOutput || config.jsonOutput)) {
+    await indexSkills(json, entries, state, options.rest, config.skillScanLimit);
+  }
   if (config.jsonOutput) outputs.push({ path: config.jsonOutput, contents: renderJson(username, json) });
+  if (config.siteDir) {
+    outputs.push(
+      ...renderAgents(
+        safePath(config.siteDir),
+        safePath(config.jsonOutput),
+        config.siteUrl,
+        username,
+        json,
+        !!config.skillScanLimit,
+      ),
+    );
+  }
   if (config.htmlOutput) {
     const htmlDir = posix.dirname(safePath(config.htmlOutput));
     const relative = (path: string) => (path ? posix.relative(htmlDir, safePath(path)) : null);
@@ -170,6 +187,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
         siteUrl: config.siteUrl || null,
         feedHref: relative(config.feedOutput),
         jsonHref: relative(config.jsonOutput),
+        agentsHref: config.siteDir ? relative(`${config.siteDir}/llms.txt`) : null,
         sourceRepo: options.repository ?? null,
       }),
     });

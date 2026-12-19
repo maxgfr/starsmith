@@ -46,6 +46,7 @@ export const en = {
     search: "Search name, description, topic…",
     allGroups: "All groups",
     allLanguages: "All languages",
+    sortAuto: "Relevance",
     sortStars: "Most stars",
     sortStarred: "Recently starred",
     sortPushed: "Recently pushed",

@@ -46,6 +46,7 @@ export const fr: Messages = {
     search: "Rechercher un nom, une description, un topic…",
     allGroups: "Tous les groupes",
     allLanguages: "Tous les langages",
+    sortAuto: "Pertinence",
     sortStars: "Plus de stars",
     sortStarred: "Ajoutés récemment",
     sortPushed: "Mis à jour récemment",

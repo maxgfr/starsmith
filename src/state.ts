@@ -4,10 +4,11 @@ import { join } from "node:path";
 import { STATE_PATH, STATE_VERSION } from "./constants.js";
 import { log } from "./log.js";
 
-/** What the AI produced for one repository, with the hash of the input it was produced from. */
+/** Cached AI annotations and optional Git tree results for one repository. */
 export interface RepoAnnotation {
   /** Hash of the inputs the category was picked from (and of the taxonomy). */
   ch?: string;
+  skills?: { pushedAt: string | null; paths: string[]; partial?: boolean };
   category?: string;
   /** Hash of the inputs the description was written from (and of the language). */
   dh?: string;
@@ -98,7 +99,9 @@ function sortKeys(value: unknown): unknown {
 /** Stable serialization: sorted keys, so an unchanged state is byte-for-byte identical. */
 export function serializeState(state: State): string {
   const repos = Object.fromEntries(
-    Object.entries(state.repos).filter(([, a]) => a.category !== undefined || a.description !== undefined),
+    Object.entries(state.repos).filter(
+      ([, a]) => a.category !== undefined || a.description !== undefined || a.skills !== undefined,
+    ),
   );
   return `${JSON.stringify(sortKeys({ ...state, repos }), null, 2)}\n`;
 }

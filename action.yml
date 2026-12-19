@@ -144,8 +144,11 @@ inputs:
     description: "Markdown added before the credit line."
     required: false
 
+  skill-scan-limit:
+    description: "Maximum GitHub trees to check per run for SKILL.md paths in listed skill repositories. Default 0 disables scanning."
+    required: false
   site-dir:
-    description: "Write a searchable website here (index.html, stars.json, feed.xml), e.g. docs. Deploy it with GitHub Pages."
+    description: "Write a searchable website here (index.html, stars.json, feed.xml, llms.txt, search.mjs), e.g. docs. Deploy it with GitHub Pages."
     required: false
   site-url:
     description: "Public URL of the site, e.g. https://you.github.io/awesome-stars/. Adds a search link to the Markdown and sharing tags to the site."

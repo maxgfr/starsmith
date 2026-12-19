@@ -47,6 +47,7 @@ export interface RestRepo {
   license: { spdx_id: string | null } | null;
   archived: boolean;
   fork: boolean;
+  private?: boolean;
   pushed_at: string | null;
   created_at: string;
 }
@@ -78,6 +79,7 @@ export function normalizeRepo(raw: RestRepo, starredAt: string): Repo {
     license: spdx && spdx !== "NOASSERTION" ? spdx : null,
     archived: raw.archived,
     fork: raw.fork,
+    ...(raw.private && { private: true }),
     pushedAt: raw.pushed_at,
     createdAt: raw.created_at,
     starredAt,

@@ -130,7 +130,8 @@ function header(model: RenderModel): string {
   const search = model.siteUrl
     ? `\n\n**[${format(t.searchSite, { count: entries.length.toLocaleString("en-US") })}](${model.siteUrl})**`
     : "";
-  return `# ${config.title}\n\n> ${description}\n\n${badges}${search}`;
+  const agents = model.siteUrl && config.siteDir ? ` · [llms.txt](${model.siteUrl}llms.txt)` : "";
+  return `# ${config.title}\n\n> ${description}\n\n${badges}${search}${agents}`;
 }
 
 function legend(model: RenderModel): string {

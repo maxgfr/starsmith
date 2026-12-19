@@ -22,6 +22,9 @@ export interface JsonRepo {
   /** Groups the repository is listed under (several with `group-by: list`). */
   groups: string[];
   badges: string[];
+  /** Distinct SKILL.md paths found in the default branch. */
+  skills?: string[];
+  skillsPartial?: boolean;
 }
 
 /** Three significant digits above 1000, so star counts drift less often than every run. */

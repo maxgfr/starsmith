@@ -1,0 +1,48 @@
+import { readFile } from "node:fs/promises";
+import { parseArgs } from "node:util";
+
+async function main() {
+  const { values, positionals } = parseArgs({
+    options: {
+      limit: { type: "string", default: "10" },
+      source: { type: "string" },
+      skills: { type: "boolean" },
+      help: { type: "boolean", short: "h" },
+    },
+    allowPositionals: true,
+  });
+  const query = positionals.join(" ").trim();
+  const usage = 'node search.mjs "design skills" [--skills] [--limit 10] [--source path-or-https-url]';
+  if (values.help) return console.log(usage);
+  const limit = Number(values.limit);
+  if (!query || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error(usage);
+  const source = values.source || new URL(__CATALOG__, import.meta.url);
+  let data;
+  if (typeof source === "string" && source.startsWith("https://")) {
+    const response = await fetch(source, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw Error(`Catalogue HTTP ${response.status}`);
+    data = await response.json();
+  } else {
+    data = JSON.parse(await readFile(source, "utf8"));
+  }
+  const hits = createSearch(data.repos)(query, values.skills);
+  const results = hits.slice(0, limit).map(({ repo, matched, skills }) => ({
+    name: repo.name,
+    url: repo.url,
+    description: repo.description,
+    language: repo.language,
+    stars: repo.stars,
+    archived: repo.archived,
+    matched,
+    skills,
+    ...(repo.skillsPartial && { skillsPartial: true }),
+  }));
+  console.log(
+    JSON.stringify({ user: data.user, updated: data.updated, query, total: hits.length, results }, null, 2),
+  );
+}
+
+main().catch((error) => {
+  console.error(error.message);
+  process.exitCode = 1;
+});

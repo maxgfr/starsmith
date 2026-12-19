@@ -1,0 +1,114 @@
+import { expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import type { RestFn } from "../src/github/client.js";
+import { run } from "../src/run.js";
+import type { Repo } from "../src/types.js";
+import { config, noGraphql, REPOS, repo, tempDir } from "./helpers.js";
+
+function build(workspace: string, repos: Repo[], rest?: RestFn, options: Record<string, unknown> = {}) {
+  return run({
+    workspace,
+    gql: noGraphql,
+    rest,
+    today: "2026-12-19",
+    fetchData: async () => ({ repos, lists: [] }),
+    config: config({ "site-dir": "docs", "site-url": "https://example.org/stars", ...options }),
+  });
+}
+
+function search(ws: string, ...args: string[]) {
+  return JSON.parse(execFileSync("node", [join(ws, "docs/search.mjs"), ...args], { encoding: "utf8" }));
+}
+
+test("generated CLI follows json-output, ranks exact names and preserves programming language punctuation", async () => {
+  const ws = tempDir();
+  await build(ws, REPOS, undefined, { "json-output": "docs/data/my stars.json" });
+  const guide = readFileSync(join(ws, "docs/llms.txt"), "utf8");
+  expect(guide).toContain("https://example.org/stars/data/my%20stars.json");
+  expect(guide).not.toContain("skills.md");
+  expect(search(ws, "react", "--limit", "1").results[0].name).toBe("facebook/react");
+  expect(search(ws, "C++").results[0].name).toBe("someone/cpp-lib");
+  expect(search(ws, "C#").total).toBe(1);
+  expect(search(ws, "runtim").results[0].name).toBe("denoland/deno");
+  expect(search(ws, "unfindable").results).toEqual([]);
+  expect(search(ws, "react", "--skills").results).toEqual([]);
+  expect(() => search(ws, "react", "--limit", "0")).toThrow();
+});
+
+test("skill trees enrich French queries, encode URLs, deduplicate copies and refresh only on changes", async () => {
+  const ws = tempDir();
+  const skill = repo({ nameWithOwner: "a/skills", description: null });
+  const repos = [
+    skill,
+    repo({ nameWithOwner: "b/private-skills", private: true }),
+    repo({ nameWithOwner: "c/design-skills" }),
+    ...REPOS,
+  ];
+  const options = { "skill-scan-limit": 3, exclude: "c/*" };
+  const calls: string[] = [];
+  let fail = false;
+  const rest: RestFn = async <T>(path: string) => {
+    calls.push(path);
+    if (fail) throw Error("offline");
+    const tree = [
+      "skills/web design/SKILL.md",
+      ".claude/skills/web design/SKILL.md",
+      "tests/SKILL.md",
+      "skills/other/SKILL.md",
+      "SKILL.md",
+    ].map((path, i) => ({
+      type: "blob",
+      path,
+      mode: i === 4 ? "120000" : "100644",
+      sha: String(i === 1 ? 0 : i),
+    }));
+    return { data: { truncated: true, tree } as T, link: null };
+  };
+  await build(ws, repos, rest, options);
+  const hits = search(ws, "regarde les skills de design des repos que j'ai liké sur GitHub", "--skills");
+  expect(hits.total).toBe(1);
+  expect(hits.results[0].skills).toEqual([
+    "https://github.com/a/skills/blob/HEAD/skills/web%20design/SKILL.md",
+  ]);
+  expect(hits.results[0].skillsPartial).toBe(true);
+  expect(search(ws, "compétences de conception").results[0].name).toBe("a/skills");
+  expect(readFileSync(join(ws, "docs/skills.md"), "utf8")).toContain("(2+)\n");
+  expect((await build(ws, repos, rest, options)).changed).toBe(false);
+  expect(calls).toEqual(["/repos/a/skills/git/trees/HEAD?recursive=1"]);
+  skill.pushedAt = "2026-12-02";
+  fail = true;
+  await build(ws, repos, rest, options);
+  expect(calls).toHaveLength(2);
+  expect(search(ws, "design", "--skills").total).toBe(1);
+  fail = false;
+  await build(ws, repos, rest, options);
+  expect(calls).toHaveLength(3);
+  const disabled = await build(ws, repos, rest);
+  expect(disabled.changes).toContainEqual({ path: "docs/skills.md", contents: null });
+  expect(search(ws, "design", "--skills").total).toBe(0);
+});
+
+test("the scan respects the per-run budget and caches negative results without AI", async () => {
+  const ws = tempDir();
+  const repos = ["a", "b", "c"].map((name) => repo({ nameWithOwner: `${name}/skills` }));
+  const calls = new Set<string>();
+  const rest: RestFn = async <T>(path: string) => {
+    calls.add(path);
+    return { data: { truncated: false, tree: [] } as T, link: null };
+  };
+  for (const expected of [2, 3, 3]) {
+    await build(ws, repos, rest, { "skill-scan-limit": 2 });
+    expect(calls.size).toBe(expected);
+  }
+});
+
+test("embedded data preserves literal dollar replacements and cannot close the page script", async () => {
+  const ws = tempDir();
+  const description = "</script> $& $` $'";
+  await build(ws, [repo({ nameWithOwner: "a/test", description })]);
+  const html = readFileSync(join(ws, "docs/index.html"), "utf8");
+  const data = html.match(/id="data">([\s\S]*?)<\/script>/)?.[1];
+  expect(JSON.parse(data ?? "").repos[0].description).toBe(description);
+});

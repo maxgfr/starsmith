@@ -125,6 +125,7 @@ const schema = z.object({
   header: str(),
   footer: str(),
 
+  "skill-scan-limit": int(0),
   "site-dir": str(),
   "site-url": str(),
   "html-output": str(),
@@ -210,6 +211,7 @@ export interface Config {
   footer: string;
   /** Folder of the site (index.html, stars.json, feed.xml), e.g. docs for GitHub Pages. */
   siteDir: string;
+  skillScanLimit: number;
   /** Public URL of the site, with a trailing slash; empty when unknown. */
   siteUrl: string;
   htmlOutput: string;
@@ -288,7 +290,8 @@ function toConfig(p: Parsed): Config {
     backToTop: p["back-to-top"],
     header: p.header,
     footer: p.footer,
-    siteDir: siteDir,
+    siteDir,
+    skillScanLimit: p["skill-scan-limit"],
     siteUrl: p["site-url"].trim() ? p["site-url"].trim().replace(/\/*$/, "/") : "",
     // site-dir fills in the outputs a site needs; an explicit output still wins.
     htmlOutput: p["html-output"] || (siteDir && `${siteDir}/index.html`),

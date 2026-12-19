@@ -2,6 +2,7 @@ import { TOOL_NAME, TOOL_URL } from "../constants.js";
 import { format, type Messages } from "../i18n/index.js";
 import { escapeHtml, UPDATED } from "./format.js";
 import { type JsonRepo, reposToLines } from "./json.js";
+import search from "./search.mjs" with { type: "text" };
 
 export interface HtmlModel {
   title: string;
@@ -17,6 +18,7 @@ export interface HtmlModel {
   /** Feed and data files, relative to the page. */
   feedHref?: string | null;
   jsonHref?: string | null;
+  agentsHref?: string | null;
   /** owner/name of the repository the list is built in. */
   sourceRepo?: string | null;
 }
@@ -90,14 +92,14 @@ const D=JSON.parse(document.getElementById("data").textContent);
 const T=D.t, $=(s)=>document.querySelector(s);
 const fmt=(s,v)=>s.replace(/\\{(\\w+)\\}/g,(m,k)=>k in v?v[k]:m);
 const nf=new Intl.NumberFormat(D.locale,{notation:"compact",maximumFractionDigits:1});
-const state={q:"",group:"",lang:"",sort:"stars",hideArchived:false,limit:120};
+const state={q:"",group:"",lang:"",sort:"auto",hideArchived:false,limit:120};
 const params=new URLSearchParams(location.hash.slice(1));
 for(const k of ["q","group","lang","sort"]) if(params.get(k)) state[k]=params.get(k);
 state.hideArchived=params.get("archived")==="hide";
 const el=(tag,attrs={},...kids)=>{const n=document.createElement(tag);for(const[k,v]of Object.entries(attrs)){if(v==null)continue;if(k==="text")n.textContent=v;else if(k.startsWith("on"))n.addEventListener(k.slice(2),v);else n.setAttribute(k,v)}for(const c of kids)if(c)n.append(c);return n};
 const safeUrl=(u)=>/^https?:\\/\\//i.test(u||"")?u:null;
 const BADGES={archived:"🗄️",stale:"💤",new:"🆕",fork:"🍴"};
-for(const r of D.repos) r._hay=[r.name,r.description||"",r.originalDescription||"",r.language||"",r.topics.join(" "),r.groups.join(" ")].join(" ").toLowerCase();
+let rank;
 
 const q=$("#q"),langSel=$("#lang"),sortSel=$("#sort"),arch=$("#archived"),groupSel=$("#group-select");
 q.value=state.q;sortSel.value=state.sort;arch.checked=state.hideArchived;
@@ -112,15 +114,16 @@ $("#clear").addEventListener("click",()=>{Object.assign(state,{q:"",group:"",lan
 for(const g of D.groups) addGroup(g.name,g.name,g.count);
 groupSel.value=state.group;
 
-function matches(r,terms){if(state.group&&!r.groups.includes(state.group))return false;if(state.lang&&r.language!==state.lang)return false;if(state.hideArchived&&r.archived)return false;return terms.every(t=>r._hay.includes(t))}
+function matches(r){if(state.group&&!r.groups.includes(state.group))return false;if(state.lang&&r.language!==state.lang)return false;if(state.hideArchived&&r.archived)return false;return true}
 const sorters={stars:(a,b)=>b.stars-a.stars||a.name.localeCompare(b.name),starred:(a,b)=>b.starredAt.localeCompare(a.starredAt),pushed:(a,b)=>(b.pushedAt||"").localeCompare(a.pushedAt||"")||b.stars-a.stars,name:(a,b)=>a.name.localeCompare(b.name)};
 
-function card(r){
+function card({repo:r,skills}){
   const [owner,name]=r.name.split("/");
   const topics=el("div",{class:"chips"});
   for(const t of r.topics.slice(0,6)) topics.append(el("button",{type:"button",class:"chip",text:t,onclick:()=>{q.value=t;state.q=t;sync()}}));
   const foot=el("div",{class:"foot"},el("span",{text:"★ "+nf.format(r.stars)}),r.language?el("span",{text:r.language}):null,r.license?el("span",{text:r.license}):null);
   for(const b of r.badges) foot.append(el("span",{class:"badge",title:b,text:BADGES[b]||b}));
+  if(skills?.length) foot.append(el("a",{href:safeUrl(skills[0]),rel:"noopener",target:"_blank",text:"SKILL.md ↗"}));
   const home=safeUrl(r.homepage);
   if(home) foot.append(el("a",{href:home,rel:"noopener",target:"_blank",text:T.homepage+" ↗"}));
   return el("article",{class:"card"},el("h3",{},el("a",{href:safeUrl(r.url),rel:"noopener",target:"_blank"},el("span",{class:"owner",text:owner+" / "}),name)),r.description?el("p",{text:r.description}):null,r.topics.length?topics:null,foot);
@@ -137,12 +140,16 @@ function render(){
 }
 function sync(){
   state.limit=120;
-  const terms=state.q.toLowerCase().split(/\\s+/).filter(Boolean);
-  list=D.repos.filter(r=>matches(r,terms)).sort(sorters[state.sort]||sorters.stars);
+  if(state.q) {
+    rank ??= createSearch(D.repos);
+    list=rank(state.q).filter(hit=>matches(hit.repo));
+  } else list=D.repos.filter(matches).map(repo=>({repo}));
+  const compare=Object.hasOwn(sorters,state.sort)?sorters[state.sort]:state.q?null:sorters.stars;
+  if(compare)list.sort((a,b)=>compare(a.repo,b.repo));
   for(const[name,b]of navButtons)b.setAttribute("aria-pressed",String(state.group===name));
   groupSel.value=state.group;
   const p=new URLSearchParams();
-  if(state.q)p.set("q",state.q);if(state.group)p.set("group",state.group);if(state.lang)p.set("lang",state.lang);if(state.sort!=="stars")p.set("sort",state.sort);if(state.hideArchived)p.set("archived","hide");
+  if(state.q)p.set("q",state.q);if(state.group)p.set("group",state.group);if(state.lang)p.set("lang",state.lang);if(state.sort!=="auto")p.set("sort",state.sort);if(state.hideArchived)p.set("archived","hide");
   history.replaceState(null,"",p.toString()?"#"+p:location.pathname+location.search);
   render();
 }
@@ -197,7 +204,9 @@ export function renderHtml(model: HtmlModel): string {
     repos: "__REPOS__",
   };
   // Repositories go one per line, like data.json, so a changed star is a one-line diff.
-  const json = scriptJson(JSON.stringify(data)).replace('"__REPOS__"', scriptJson(reposToLines(model.repos)));
+  const json = scriptJson(JSON.stringify(data)).replace('"__REPOS__"', () =>
+    scriptJson(reposToLines(model.repos)),
+  );
   const description =
     model.description || format(t.defaultDescription, { tool: `[${TOOL_NAME}](${TOOL_URL})` });
   const plain = escapeHtml(stripLinks(description));
@@ -213,6 +222,7 @@ export function renderHtml(model: HtmlModel): string {
   const links = [
     `<a href="https://github.com/${user}?tab=stars">${escapeHtml(t.html.stars)} ↗</a>`,
     model.feedHref ? `<a href="${escapeHtml(model.feedHref)}">${escapeHtml(t.html.feed)}</a>` : "",
+    model.agentsHref ? `<a href="${escapeHtml(model.agentsHref)}">llms.txt</a>` : "",
     model.jsonHref ? `<a href="${escapeHtml(model.jsonHref)}">${escapeHtml(t.html.data)}</a>` : "",
     model.sourceRepo
       ? `<a href="https://github.com/${escapeHtml(model.sourceRepo)}">${escapeHtml(t.html.source)} ↗</a>`
@@ -260,6 +270,7 @@ ${model.digest ? `<section class="digest" aria-label="${escapeHtml(t.digest)}">$
 <select id="group-select" aria-label="${escapeHtml(t.html.allGroups)}"></select>
 <select id="lang" aria-label="${escapeHtml(t.html.allLanguages)}"><option value="">${escapeHtml(t.html.allLanguages)}</option></select>
 <select id="sort" aria-label="${escapeHtml(t.html.sort)}">
+<option value="auto">${escapeHtml(t.html.sortAuto)}</option>
 <option value="stars">${escapeHtml(t.html.sortStars)}</option>
 <option value="starred">${escapeHtml(t.html.sortStarred)}</option>
 <option value="pushed">${escapeHtml(t.html.sortPushed)}</option>
@@ -279,7 +290,8 @@ ${model.digest ? `<section class="digest" aria-label="${escapeHtml(t.digest)}">$
 <footer>${promo}</footer>
 </div>
 <script type="application/json" id="data">${json}</script>
-<script>${SCRIPT.trim()}</script>
+<script>${search}
+${SCRIPT.trim()}</script>
 </body>
 </html>
 `;

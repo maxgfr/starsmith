@@ -16,6 +16,7 @@ export interface Repo {
   license: string | null;
   archived: boolean;
   fork: boolean;
+  private?: boolean;
   pushedAt: string | null;
   createdAt: string;
   starredAt: string;
