@@ -3,13 +3,13 @@ import { log } from "../log.js";
 import type { State } from "../state.js";
 import type { Repo } from "../types.js";
 import { categorize } from "./categorize.js";
-import { type AiClient, BudgetExhausted, openAiClient } from "./client.js";
+import { AiCallError, type AiClient, BudgetExhausted, openAiClient } from "./client.js";
 import { describe } from "./describe.js";
 import { digestNeeded, digestWindow, writeDigest } from "./digest.js";
 
 export { categoryCoverage, categoryOf } from "./categorize.js";
 export { describedOf } from "./describe.js";
-export { digestWindow } from "./digest.js";
+export { currentDigest, digestWindow } from "./digest.js";
 
 /**
  * Run the enabled AI features on what is not done yet. Never throws: a provider failure leaves
@@ -20,9 +20,12 @@ export async function runAi(
   state: State,
   cfg: AiConfig,
   options: { today: string; client?: AiClient | null },
-): Promise<void> {
+): Promise<"cache-only" | "unavailable" | "auth-error" | "degraded" | "ready"> {
+  if (cfg.maxCalls === 0) return "cache-only";
   const ai = options.client === undefined ? await openAiClient(cfg) : options.client;
-  if (!ai) return;
+  if (!ai) return "unavailable";
+  let authError = false;
+  let degraded = false;
   log.info(`AI: ${ai.label}, up to ${ai.remaining()} calls`);
   const features = new Set(cfg.features);
   const window = features.has("digest") ? digestWindow(repos, cfg, options.today) : [];
@@ -32,12 +35,21 @@ export async function runAi(
 
   // Each step fails on its own: a bad taxonomy answer must not cost the digest.
   const step = async (name: string, run: () => Promise<void>) => {
+    if (authError) return;
     try {
       await run();
     } catch (error) {
       const message = (error as Error).message;
       if (error instanceof BudgetExhausted) log.info(`AI ${name} stopped: ${message}`);
-      else log.warn(`AI ${name} failed, continuing without it: ${message}`);
+      else if (error instanceof AiCallError && error.detail.code === "auth") {
+        authError = true;
+        log.warn(
+          "AI authentication failed. Skipping remaining calls. Check the configured provider and key.",
+        );
+      } else {
+        degraded = true;
+        log.warn(`AI ${name} failed, continuing without it: ${message}`);
+      }
     }
   };
   if (features.has("categorize")) await step("categories", () => categorize(repos, state, limited, cfg));
@@ -46,6 +58,7 @@ export async function runAi(
     if (!window.length) state.digest = null;
     else if (reserve) await step("digest", () => writeDigest(window, state, ai, cfg));
   }
+  return authError ? "auth-error" : degraded ? "degraded" : "ready";
 }
 
 /** A client that refuses calls once only `reserve` are left, so later steps still get theirs. */

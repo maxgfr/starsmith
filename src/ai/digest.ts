@@ -2,7 +2,7 @@ import { languageName } from "llm-connect";
 import type { AiConfig } from "../config.js";
 import { log } from "../log.js";
 import { byStarredDesc } from "../pipeline/sort.js";
-import type { State } from "../state.js";
+import { hash, type State } from "../state.js";
 import { truncate } from "../text.js";
 import type { Repo } from "../types.js";
 import type { AiClient } from "./client.js";
@@ -30,12 +30,24 @@ export function cleanDigest(text: string): string {
   return truncate(cleaned, 1500);
 }
 
+// A star can age out or disappear without changing the most recent star.
+function windowKey(window: Repo[], cfg: AiConfig): string {
+  return hash(
+    cfg.digestDays,
+    cfg.language,
+    window.map((r) => [r.id, r.starredAt, r.nameWithOwner]),
+  );
+}
+
+export function currentDigest(window: Repo[], state: State, cfg: AiConfig) {
+  return window.length && state.digest?.windowKey === windowKey(window, cfg) ? state.digest : null;
+}
+
 /** Whether the stored digest is out of date: newer stars, another language, or a refresh. */
 export function digestNeeded(window: Repo[], state: State, cfg: AiConfig): boolean {
   const newest = window[0];
   if (!newest) return false;
-  const digest = state.digest;
-  return cfg.refresh || !digest || digest.upTo !== newest.starredAt || digest.language !== cfg.language;
+  return cfg.refresh || !currentDigest(window, state, cfg);
 }
 
 /** Summarize what was starred lately. Only called when {@link digestNeeded}. */
@@ -60,6 +72,11 @@ export async function writeDigest(window: Repo[], state: State, ai: AiClient, cf
     log.warn("The model returned an empty digest; keeping the previous one");
     return;
   }
-  state.digest = { text: cleaned, upTo: newest.starredAt, language: cfg.language };
+  state.digest = {
+    text: cleaned,
+    windowKey: windowKey(window, cfg),
+    upTo: newest.starredAt,
+    language: cfg.language,
+  };
   log.info("Wrote the digest");
 }

@@ -24,6 +24,7 @@ export interface Digest {
   text: string;
   /** Newest starredAt the digest covers: a newer star triggers a new digest. */
   upTo: string;
+  windowKey?: string;
   language: string;
 }
 

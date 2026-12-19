@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, posix } from "node:path";
 import type { AiClient } from "./ai/client.js";
-import { categoryCoverage, categoryOf, describedOf, digestWindow, runAi } from "./ai/index.js";
+import { categoryCoverage, categoryOf, currentDigest, describedOf, digestWindow, runAi } from "./ai/index.js";
 import type { Config } from "./config.js";
 import { STATE_PATH } from "./constants.js";
 import type { GraphqlFn, RestFn } from "./github/client.js";
@@ -43,6 +43,7 @@ export interface RunResult {
   changed: boolean;
   total: number;
   newStars: number;
+  aiStatus: "disabled" | Awaited<ReturnType<typeof runAi>>;
   groupBy: GroupMode;
   files: string[];
   /** Files whose contents differ from the workspace (null contents: deleted). */
@@ -114,17 +115,20 @@ export async function run(options: RunOptions): Promise<RunResult> {
       ? options.fetchData()
       : fetchStars(options.rest as RestFn, options.gql, username, config.groupBy === "list"),
   );
+  // A local token can see private repositories. Never include these in public files or model input.
+  const visible = data.repos.filter((repo) => !repo.private);
   const state = loadState(workspace);
-  pruneState(state, new Set(data.repos.map((r) => r.id)));
-  const repos = filterRepos(data.repos, config, username);
-  const newest = byStarredDesc(data.repos)[0]?.starredAt ?? null;
-  const newStars = state.newest ? data.repos.filter((r) => r.starredAt > (state.newest as string)).length : 0;
+  pruneState(state, new Set(visible.map((r) => r.id)));
+  const repos = filterRepos(visible, config, username);
+  const newest = byStarredDesc(visible)[0]?.starredAt ?? null;
+  const newStars = state.newest ? visible.filter((r) => r.starredAt > (state.newest as string)).length : 0;
   state.newest = newest;
-  log.info(`${repos.length} of ${data.repos.length} stars kept by the filters, ${newStars} new`);
+  log.info(`${repos.length} of ${visible.length} stars kept by the filters, ${newStars} new`);
 
-  if (config.ai.enabled) {
-    await log.group("AI", () => runAi(repos, state, config.ai, { today, client: options.aiClient }));
-  }
+  const aiStatus = config.ai.enabled
+    ? await log.group("AI", () => runAi(repos, state, config.ai, { today, client: options.aiClient }))
+    : "disabled";
+  log.info(`AI status: ${aiStatus}`);
 
   const mode = effectiveGroupMode(config, repos, state);
   const entries = toEntries(repos, config, state, today);
@@ -132,11 +136,13 @@ export async function run(options: RunOptions): Promise<RunResult> {
   const byName = new Map(entries.map((e) => [e.nameWithOwner.toLowerCase(), e]));
   const pinned = config.pinned.map((n) => byName.get(n.toLowerCase())).filter((e): e is Entry => !!e);
   const recent = config.recentCount > 0 ? byStarredDesc(entries).slice(0, config.recentCount) : [];
-  const useDigest = config.ai.enabled && config.ai.features.includes("digest") && state.digest;
-  const digest = useDigest
+  const window =
+    config.ai.enabled && config.ai.features.includes("digest") ? digestWindow(repos, config.ai, today) : [];
+  const cached = currentDigest(window, state, config.ai);
+  const digest = cached
     ? {
-        text: (state.digest as NonNullable<State["digest"]>).text,
-        count: digestWindow(repos, config.ai, today).length,
+        text: cached.text,
+        count: window.length,
         days: config.ai.digestDays,
       }
     : null;
@@ -239,6 +245,7 @@ export async function run(options: RunOptions): Promise<RunResult> {
     total: repos.length,
     newStars,
     groupBy: mode,
+    aiStatus,
     files: outputs.map((f) => f.path),
     changes,
     commit: null,

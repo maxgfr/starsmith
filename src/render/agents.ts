@@ -22,7 +22,7 @@ export function renderAgents(
 
 - [Skill repositories](${href("skills.md")}) lists projects with detected SKILL.md files.
 - Add \`--skills\` to restrict the results to these projects. Each hit links to up to three files. The full set of indexed paths is in \`repos[].skills\`.
-- Only likely skill repositories are scanned. A \`skillsPartial\` flag indicates a truncated GitHub tree. Check the linked files before recommending a skill.
+- Only likely skill repositories are scanned. A \`skillsPartial\` flag indicates a truncated GitHub tree. A \`skillsStale\` flag means a refresh is pending or failed. Check the linked files before recommending a skill.
 `
     : "";
   const guide = `# ${user}'s GitHub stars
@@ -31,7 +31,7 @@ export function renderAgents(
 
 ## Search
 
-- [Catalogue](${href(relative)}) contains a JSON object with user, updated, total and repos. Filter repos locally before loading results into context.
+- [Catalogue](${href(relative)}) contains a JSON object with user, updated, total and repos. Use --recent to sort matches by starredAt. Filter repos locally before loading results into context.
 - [Search CLI](${href("search.mjs")}) runs with Node.js 22+ and no dependencies. From the repository root run \`node ${JSON.stringify(command)} "design skills" --limit 5\`.
 - Search uses weighted TF-IDF over names, descriptions, topics, languages, groups and skill names. Prefer short keywords. Results include direct GitHub URLs and matching terms.
 ${skillsGuide}`;

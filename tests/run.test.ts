@@ -1,6 +1,7 @@
 import { describe, expect, spyOn, test } from "bun:test";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { AiCallError } from "../src/ai/client.js";
 import { STATE_PATH } from "../src/constants.js";
 import { log } from "../src/log.js";
 import { run, safePath } from "../src/run.js";
@@ -27,6 +28,24 @@ async function go(
 }
 
 describe("run", () => {
+  test("excludes private stars from counts, model input and all generated files", async () => {
+    const ws = tempDir();
+    const hidden = repo({ nameWithOwner: "org/personal", private: true, starredAt: "2026-11-12T10:00:00Z" });
+    const result = await go(
+      ws,
+      { "site-dir": "docs", ai: true },
+      {
+        fetchData: fetchData([hidden]),
+        aiClient: fakeAi(() => {
+          throw Error("unexpected AI request");
+        }),
+      },
+    );
+    expect(result.total).toBe(0);
+    expect(JSON.stringify(result.changes)).not.toContain("org/personal");
+    expect(readFileSync(join(ws, STATE_PATH), "utf8")).not.toContain(hidden.starredAt);
+  });
+
   test("writes the list and its state, then a second run changes nothing", async () => {
     const ws = tempDir();
     const first = await go(ws);
@@ -198,6 +217,39 @@ describe("run with AI", () => {
     }
     return { items: lines.map((_, i) => ({ n: i + 1, description: `"AI summary ${i + 1}"` })) };
   };
+
+  test("auth failures stop provider calls across features and preserve the catalog", async () => {
+    const ws = tempDir();
+    const ai = fakeAi(() => {
+      throw new AiCallError({ code: "auth", status: 401, retryable: false, message: "unauthorized" });
+    });
+    const result = await go(ws, { ai: true, "ai-categories": "Tools,Other" }, { aiClient: ai });
+    expect(result.aiStatus).toBe("auth-error");
+    expect(ai.calls).toBe(1);
+    expect(result.total).toBe(8);
+    expect(readFileSync(join(ws, "README.md"), "utf8")).toContain("vercel/next.js");
+  });
+
+  test("cache-only mode preserves valid annotations but hides a digest when a star disappears", async () => {
+    const ws = tempDir();
+    const starred = [
+      repo({ nameWithOwner: "a/newer", starredAt: "2026-11-10T00:00:00Z" }),
+      repo({ nameWithOwner: "a/older", starredAt: "2026-11-09T10:00:00Z" }),
+    ];
+    await go(ws, { ai: true }, { fetchData: fetchData(starred), aiClient: fakeAi(answer) });
+    const read = () => readFileSync(join(ws, "README.md"), "utf8");
+    expect(read()).toContain("Lately:");
+    const ai = fakeAi(answer);
+    const result = await go(
+      ws,
+      { ai: true, "ai-max-calls": 0 },
+      { fetchData: fetchData(starred.slice(0, 1)), aiClient: ai },
+    );
+    expect(result.aiStatus).toBe("cache-only");
+    expect(ai.calls).toBe(0);
+    expect(read()).toContain("AI summary");
+    expect(read()).not.toContain("Lately:");
+  });
 
   test("categorizes, describes and digests, then caches everything", async () => {
     const ws = tempDir();

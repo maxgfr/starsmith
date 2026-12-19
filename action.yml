@@ -194,7 +194,7 @@ inputs:
     description: "Repositories per AI call. Default: 40."
     required: false
   ai-max-calls:
-    description: "Most AI calls per run; work left continues on the next run. Default: 60."
+    description: "Set 0 to reuse annotations without a provider. Most AI calls per run; work left continues on the next run. Default: 60."
     required: false
   ai-min-interval-ms:
     description: "Minimum delay between AI calls, for tight rate limits. Default: 0."
@@ -213,6 +213,8 @@ inputs:
     required: false
 
 outputs:
+  ai-status:
+    description: "disabled, cache-only, ready, unavailable, degraded or auth-error."
   changed:
     description: "true when a file changed."
   total:

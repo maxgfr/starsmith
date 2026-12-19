@@ -145,6 +145,7 @@ export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg:
         done++;
       }
     } catch (error) {
+      if (error instanceof AiCallError && error.detail.code === "auth") throw error;
       if (error instanceof BudgetExhausted) {
         log.info(`Stopping categorization: ${error.message}`);
         break;

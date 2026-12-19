@@ -37,6 +37,17 @@ async function main(): Promise<void> {
     log.info(`Done: ${result.total} repositories, ${result.changes.length} file(s) changed`);
     return;
   }
+  core.setOutput("ai-status", result.aiStatus);
+  if (
+    result.aiStatus === "auth-error" ||
+    result.aiStatus === "unavailable" ||
+    result.aiStatus === "degraded"
+  ) {
+    await core.summary
+      .addHeading("Starsmith")
+      .addRaw(`AI status: ${result.aiStatus}. Check provider settings. The star list was still refreshed.`)
+      .write();
+  }
   core.setOutput("changed", String(result.changed));
   core.setOutput("total", String(result.total));
   core.setOutput("new-stars", String(result.newStars));

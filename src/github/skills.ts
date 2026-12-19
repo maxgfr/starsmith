@@ -39,7 +39,10 @@ export async function indexSkills(
     const cached = state.repos[entry.id]?.skills;
     if (cached?.paths.length) repo.skills = cached.paths;
     if (cached?.partial) repo.skillsPartial = true;
-    if (!cached || cached.pushedAt !== entry.pushedAt) pending.push({ repo, entry });
+    if (!cached || cached.pushedAt !== entry.pushedAt) {
+      repo.skillsStale = true;
+      pending.push({ repo, entry });
+    }
   }
 
   // Prioritize never-scanned repositories so busy projects cannot exhaust every day's budget.
@@ -56,6 +59,7 @@ export async function indexSkills(
       try {
         const { data } = await rest<Tree>(`/repos/${repo.name}/git/trees/HEAD?recursive=1`);
         if (data.truncated) log.warn(`Partial skill tree for ${repo.name}`);
+        delete repo.skillsStale;
         const paths = skillPaths(data);
         if (paths.length) repo.skills = paths;
         else delete repo.skills;

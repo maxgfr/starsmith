@@ -68,6 +68,7 @@ export async function describe(repos: Repo[], state: State, ai: AiClient, cfg: A
         done++;
       }
     } catch (error) {
+      if (error instanceof AiCallError && error.detail.code === "auth") throw error;
       if (error instanceof BudgetExhausted) {
         log.info(`Stopping descriptions: ${error.message}`);
         break;

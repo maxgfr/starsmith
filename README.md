@@ -72,6 +72,11 @@ What the AI does (`ai-features`, all three by default):
 | `describe` | Rewrites descriptions as short one-liners, in `ai-language` | description + language |
 | `digest` | Writes a short summary of the stars of the last `ai-digest-days` days, at the top | newest star + language |
 
+The `ai-status` output distinguishes `disabled`, `cache-only`, `ready`, `unavailable`, `degraded` and
+`auth-error`. Authentication errors stop further provider calls and appear in the job summary.
+The catalog still refreshes. An outdated digest is hidden when stars change or age out.
+To require live enrichment, check the output after publishing the catalog.
+
 On a large history, the first pass takes several runs: each run makes at most `ai-max-calls`
 calls (60 by default) and the next one picks up where it stopped. Until `ai-min-coverage` (90 %)
 of the stars have a category, the list stays grouped by language. If the AI fails, the run keeps
@@ -254,7 +259,7 @@ Every option can be an input of the step, or a key of `.github/starsmith.yml` (i
 | `ai-language` | `locale` |
 | `ai-categories` | derived once by the model |
 | `ai-batch-size` | `40` repositories per call |
-| `ai-max-calls` | `60` per run |
+| `ai-max-calls` | `60` per run. Set `0` to reuse current annotations without contacting a provider. |
 | `ai-min-interval-ms` | `0` |
 | `ai-sample-size` | `150` repositories to derive the categories |
 | `ai-digest-days` | `30` |

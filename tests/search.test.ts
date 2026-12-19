@@ -82,9 +82,11 @@ test("skill trees enrich French queries, encode URLs, deduplicate copies and ref
   await build(ws, repos, rest, options);
   expect(calls).toHaveLength(2);
   expect(search(ws, "design", "--skills").total).toBe(1);
+  expect(search(ws, "design", "--skills").results[0].skillsStale).toBe(true);
   fail = false;
   await build(ws, repos, rest, options);
   expect(calls).toHaveLength(3);
+  expect(search(ws, "design", "--skills").results[0].skillsStale).toBeUndefined();
   const disabled = await build(ws, repos, rest);
   expect(disabled.changes).toContainEqual({ path: "docs/skills.md", contents: null });
   expect(search(ws, "design", "--skills").total).toBe(0);
@@ -111,4 +113,15 @@ test("embedded data preserves literal dollar replacements and cannot close the p
   const html = readFileSync(join(ws, "docs/index.html"), "utf8");
   const data = html.match(/id="data">([\s\S]*?)<\/script>/)?.[1];
   expect(JSON.parse(data ?? "").repos[0].description).toBe(description);
+});
+
+test("recent sorts matches before limiting results", async () => {
+  const ws = tempDir();
+  await build(ws, [
+    repo({ nameWithOwner: "a/design", starredAt: "2025-01-01T10:00:00Z" }),
+    repo({ nameWithOwner: "b/design-kit", starredAt: "2026-12-01T00:00:00Z" }),
+  ]);
+  const result = search(ws, "design", "--recent", "--limit", "1");
+  expect(result.results[0].name).toBe("b/design-kit");
+  expect(result.results[0].starredAt).toBe("2026-12-01T00:00:00Z");
 });

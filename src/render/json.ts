@@ -25,6 +25,7 @@ export interface JsonRepo {
   /** Distinct SKILL.md paths found in the default branch. */
   skills?: string[];
   skillsPartial?: boolean;
+  skillsStale?: boolean;
 }
 
 /** Three significant digits above 1000, so star counts drift less often than every run. */
