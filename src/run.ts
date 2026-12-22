@@ -85,7 +85,7 @@ function toEntries(repos: Repo[], config: Config, state: State, today: string): 
   const useCategories = ai.enabled && ai.features.includes("categorize");
   const useDescriptions = ai.enabled && ai.features.includes("describe");
   return repos.map((repo) => {
-    const override = config.overrides[repo.nameWithOwner];
+    const override = config.overrides[repo.nameWithOwner.toLowerCase()];
     return {
       ...repo,
       displayDescription:

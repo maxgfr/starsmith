@@ -245,9 +245,9 @@ Every option can be an input of the step, or a key of `.github/starsmith.yml` (i
 | `token` | `github.token` | Read stars, commit |
 | `commit` | `true` | `false` writes the files only, for a later step (a PR, Pages…) |
 | `dry-run` | `false` | Report the changes, write nothing |
-| `branch` | current branch | |
+| `branch` | current branch | Check it out first: the previous files and `.starsmith/state.json` are read from the workspace |
 | `message` | `chore: update starred repositories` | |
-| `config` | `.github/starsmith.yml` | |
+| `config` | `.github/starsmith.yml` | A path you set must exist |
 
 ### AI
 
@@ -268,7 +268,7 @@ Every option can be an input of the step, or a key of `.github/starsmith.yml` (i
 
 ### Outputs
 
-`changed`, `total`, `new-stars`, `group-by` (the one used), `files`, `commit-sha`.
+`ai-status`, `changed`, `total`, `new-stars`, `group-by` (the one used), `files`, `commit-sha`.
 
 ## Config file
 
@@ -292,6 +292,7 @@ overrides:
 ```
 
 `overrides` exists only in the file: it sets a repository's category or description, or hides it.
+Names match whatever their case.
 
 ## Run it locally
 

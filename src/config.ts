@@ -84,7 +84,14 @@ const schema = z.object({
   username: str(),
   output: str("README.md"),
   title: str("Awesome Stars"),
-  locale: str("en"),
+  // Normalized ("fr_FR" is "fr-FR"): the site formats numbers with it. Not a locale at all: English.
+  locale: str("en").transform((value) => {
+    try {
+      return new Intl.Locale(value.trim().replace(/_/g, "-")).toString();
+    } catch {
+      return "en";
+    }
+  }),
   description: str(),
   message: str("chore: update starred repositories"),
   branch: str(),
@@ -219,6 +226,7 @@ export interface Config {
   feedOutput: string;
   feedSize: number;
   ai: AiConfig;
+  /** Keyed by owner/name in lower case. */
   overrides: Record<string, z.infer<typeof overrideSchema>>;
   pinned: string[];
 }
@@ -315,7 +323,7 @@ function toConfig(p: Parsed): Config {
       digestDays: p["ai-digest-days"],
       minCoverage: p["ai-min-coverage"],
     },
-    overrides: p.overrides,
+    overrides: Object.fromEntries(Object.entries(p.overrides).map(([k, v]) => [k.trim().toLowerCase(), v])),
     pinned: p.pinned,
   };
 }
@@ -364,10 +372,13 @@ export function parseArgs(argv: string[]): RawOptions {
   return out;
 }
 
-/** The YAML config file, or an empty object when it does not exist. */
+/** The YAML config file. Only the default one is optional: a mistyped path must not run with the defaults. */
 export function readConfigFile(workspace: string, path = CONFIG_PATH): RawOptions {
   const full = join(workspace, path);
-  if (!existsSync(full)) return {};
+  if (!existsSync(full)) {
+    if (path === CONFIG_PATH) return {};
+    throw new Error(`Config file ${path} not found`);
+  }
   const data = parseYaml(readFileSync(full, "utf8"));
   if (data === null || data === undefined) return {};
   if (typeof data !== "object" || Array.isArray(data)) throw new Error(`${path} must be a YAML mapping`);

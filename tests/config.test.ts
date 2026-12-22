@@ -34,6 +34,16 @@ describe("resolveConfig", () => {
     expect(resolveConfig({ locale: "fr", "ai-language": "de" }).ai.language).toBe("de");
   });
 
+  test("overrides match a repository whatever its case, as GitHub does", () => {
+    const c = resolveConfig({ overrides: { "Vercel/Next.js": { hide: true } } });
+    expect(c.overrides["vercel/next.js"]).toEqual({ hide: true });
+  });
+
+  test("locale takes a language with a region, and English replaces what is not a locale", () => {
+    expect(resolveConfig({ locale: "fr_FR" }).locale).toBe("fr-FR");
+    expect(resolveConfig({ locale: "not a locale" }).locale).toBe("en");
+  });
+
   test("rejects typos and bad values", () => {
     expect(() => resolveConfig({ "group-bye": "x" })).toThrow(/Unknown option/);
     expect(() => resolveConfig({ "group-by": "colour" })).toThrow(/Invalid options/);
@@ -66,5 +76,7 @@ test("readConfigFile reads YAML with overrides", () => {
   expect(c.groupBy).toBe("ai-category");
   expect(c.pinned).toEqual(["a/b"]);
   expect(c.overrides["a/b"]).toEqual({ category: "Tools", hide: false });
-  expect(readConfigFile(dir, "missing.yml")).toEqual({});
+  expect(readConfigFile(dir)).toEqual({});
+  // The default file is optional; one that was asked for must exist.
+  expect(() => readConfigFile(dir, "missing.yml")).toThrow(/missing\.yml not found/);
 });

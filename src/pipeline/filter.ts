@@ -18,7 +18,7 @@ export function filterRepos(repos: Repo[], config: Config, username: string): Re
   const exclude = f.exclude.map(globToRegExp);
   const login = username.toLowerCase();
   return repos.filter((repo) => {
-    if (config.overrides[repo.nameWithOwner]?.hide) return false;
+    if (config.overrides[repo.nameWithOwner.toLowerCase()]?.hide) return false;
     if (f.excludeArchived && repo.archived) return false;
     if (f.excludeForks && repo.fork) return false;
     if (f.excludeOwn && repo.owner.toLowerCase() === login) return false;

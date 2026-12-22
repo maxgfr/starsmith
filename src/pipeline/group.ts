@@ -32,7 +32,7 @@ export function groupEntries(
   lists: StarList[] = [],
 ): Group[] {
   // A category set by hand in the config wins over the language or topic.
-  const manual = (e: Entry) => config.overrides[e.nameWithOwner]?.category;
+  const manual = (e: Entry) => config.overrides[e.nameWithOwner.toLowerCase()]?.category;
   let keysOf: (e: Entry) => string[];
   switch (mode) {
     case "language":
