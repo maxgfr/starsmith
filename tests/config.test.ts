@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs, readActionInputs, readConfigFile, resolveConfig } from "../src/config.js";
+import { CONFIG_PATH } from "../src/constants.js";
 import { tempDir } from "./helpers.js";
 
 describe("resolveConfig", () => {
@@ -37,6 +38,19 @@ describe("resolveConfig", () => {
   test("overrides match a repository whatever its case, as GitHub does", () => {
     const c = resolveConfig({ overrides: { "Vercel/Next.js": { hide: true } } });
     expect(c.overrides["vercel/next.js"]).toEqual({ hide: true });
+  });
+
+  test("two spellings of a repository add up, and hiding it always wins", () => {
+    const hide = { hide: true };
+    const words = { description: "changed", hide: false };
+    for (const overrides of [
+      { "Org/x": hide, "org/x": words },
+      { "org/x": words, "Org/X ": hide },
+    ]) {
+      expect(resolveConfig({ overrides }).overrides).toEqual({
+        "org/x": { description: "changed", hide: true },
+      });
+    }
   });
 
   test("locale takes a language with a region, and English replaces what is not a locale", () => {
@@ -79,4 +93,5 @@ test("readConfigFile reads YAML with overrides", () => {
   expect(readConfigFile(dir)).toEqual({});
   // The default file is optional; one that was asked for must exist.
   expect(() => readConfigFile(dir, "missing.yml")).toThrow(/missing\.yml not found/);
+  expect(() => readConfigFile(dir, CONFIG_PATH)).toThrow(/starsmith\.yml not found/);
 });

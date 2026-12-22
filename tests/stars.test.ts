@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import type { RestFn } from "../src/github/client.js";
-import { fetchStarredRepos, lastPage, type RestRepo } from "../src/github/stars.js";
+import type { GraphqlFn, RestFn } from "../src/github/client.js";
+import { fetchStarLists, fetchStarredRepos, lastPage, type RestRepo } from "../src/github/stars.js";
 import "./helpers.js";
 
 const restRepo = (n: number): RestRepo => ({
@@ -52,4 +52,45 @@ test("fetches every page in parallel, keeps the order and drops duplicates", asy
     license: "MIT",
   });
   expect(repos.find((r) => r.id === "R_21")?.license).toBe(null);
+});
+
+test("follows the next pages when GitHub does not say which one is the last", async () => {
+  const pages: Record<number, { ids: number[]; link: string | null }> = {
+    1: { ids: [1, 2], link: '<https://x/?page=2>; rel="next"' },
+    2: { ids: [3], link: '<https://x/?page=3>; rel="next"' },
+    3: { ids: [4], link: '<https://x/?page=2>; rel="prev"' },
+  };
+  const rest: RestFn = async <T>(path: string) => {
+    const page = pages[Number(new URL(`https://x${path}`).searchParams.get("page"))];
+    if (!page) throw new Error(`unexpected page ${path}`);
+    const { ids, link } = page;
+    return { data: ids.map((n) => ({ starred_at: "2026-01-01T00:00:00Z", repo: restRepo(n) })) as T, link };
+  };
+  expect((await fetchStarredRepos(rest, "o")).map((r) => r.id)).toEqual(["R_1", "R_2", "R_3", "R_4"]);
+});
+
+test("refuses an answer that is not a page of stars, instead of reading no star in it", async () => {
+  for (const data of [[restRepo(1)], { message: "Moved" }, [null], [{ starred_at: "2026", repo: {} }]]) {
+    const rest: RestFn = async <T>() => ({ data: data as T, link: null });
+    await expect(fetchStarredRepos(rest, "o")).rejects.toThrow("unexpected format");
+  }
+  const none: RestFn = async <T>() => ({ data: [] as T, link: null });
+  expect(await fetchStarredRepos(none, "o")).toEqual([]);
+});
+
+test("leaves private lists out: their names would become public headings", async () => {
+  const pageInfo = { hasNextPage: false, endCursor: null };
+  const nodes = [
+    { id: "L1", name: "Tools", description: null, isPrivate: false },
+    { id: "L2", name: "Job hunt", description: null, isPrivate: true },
+  ];
+  const queries: string[] = [];
+  const gql: GraphqlFn = async <T>(query: string, variables = {}) => {
+    queries.push(query);
+    if ("login" in variables) return { user: { lists: { pageInfo, nodes } } } as T;
+    return { node: { items: { pageInfo, nodes: [{ id: "R_1" }] } } } as T;
+  };
+  expect(await fetchStarLists(gql, "o")).toEqual([{ name: "Tools", description: null, repoIds: ["R_1"] }]);
+  expect(queries).toHaveLength(2);
+  expect(queries[0]).toContain("isPrivate");
 });

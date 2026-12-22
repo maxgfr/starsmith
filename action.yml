@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ${{ github.token }}
   config:
-    description: "Path of the YAML config file, relative to the repository. Default: .github/starsmith.yml (optional)."
+    description: "Path of the YAML config file, relative to the repository. A path you set must exist. Default: .github/starsmith.yml (optional)."
     required: false
   username:
     description: "Whose stars to list. Default: the repository owner."
@@ -46,7 +46,7 @@ inputs:
     required: false
 
   group-by:
-    description: "language, topic, list (your GitHub star lists), ai-category or none. Default: language."
+    description: "language, topic, list (your public GitHub star lists), ai-category or none. Default: language."
     required: false
   sort:
     description: "Order inside a group: stars, name, starred-at or pushed-at. Default: stars."
@@ -73,7 +73,7 @@ inputs:
     description: "Folder of the per-group files, next to output. Default: stars."
     required: false
   split-threshold:
-    description: "Size in KB past which split: auto writes one file per group; the index stays under it too. Default: 500."
+    description: "Size in KB past which split: auto writes one file per group; the index stays under it too, a single group is never cut. Default: 500."
     required: false
   split-preview:
     description: "When split, entries of each group kept in the index, followed by a link to the group's file. 0 keeps only the links. Default: 5."

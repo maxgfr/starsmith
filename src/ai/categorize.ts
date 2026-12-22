@@ -104,16 +104,17 @@ export function categoryOf(repo: Repo, state: State): string | null {
 /**
  * Classify the repositories that have no valid category yet, newest stars first, in batches.
  * Stops quietly when the budget runs out: the next run picks up where this one stopped.
+ * Returns false when the provider failed for some of them.
  */
-export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg: AiConfig): Promise<void> {
+export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg: AiConfig): Promise<boolean> {
   const taxonomy = await resolveTaxonomy(repos, state, ai, cfg);
-  if (!taxonomy) return;
+  if (!taxonomy) return false;
   state.taxonomy = taxonomy;
   const key = hash(taxonomy.categories);
   const pending = repos
     .filter((r) => state.repos[r.id]?.ch !== categoryHash(r, key))
     .sort((a, b) => b.starredAt.localeCompare(a.starredAt));
-  if (!pending.length) return;
+  if (!pending.length) return true;
   log.info(`Categorizing ${pending.length} repositories (${ai.remaining()} AI calls left)`);
 
   const allowed = [...taxonomy.categories, OTHER_LABEL];
@@ -122,8 +123,10 @@ export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg:
   });
   const byLower = new Map(allowed.map((c) => [c.toLowerCase(), c]));
   let done = 0;
+  let failed = false;
 
   for (const batch of chunks(pending, cfg.batchSize)) {
+    const before = done;
     try {
       const result = await ai.json({
         schema,
@@ -144,12 +147,17 @@ export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg:
         state.repos[repo.id] = { ...state.repos[repo.id], ch: categoryHash(repo, key), category };
         done++;
       }
+      if (done === before) {
+        failed = true;
+        log.warn("The model returned nothing usable for a batch");
+      }
     } catch (error) {
       if (error instanceof AiCallError && error.detail.code === "auth") throw error;
       if (error instanceof BudgetExhausted) {
         log.info(`Stopping categorization: ${error.message}`);
         break;
       }
+      failed = true;
       if (
         error instanceof AiCallError &&
         !error.detail.retryable &&
@@ -162,4 +170,5 @@ export async function categorize(repos: Repo[], state: State, ai: AiClient, cfg:
     }
   }
   log.info(`Categorized ${done} repositories`);
+  return !failed;
 }

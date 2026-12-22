@@ -24,6 +24,7 @@ export async function runAi(
   if (cfg.maxCalls === 0) return "cache-only";
   const ai = options.client === undefined ? await openAiClient(cfg) : options.client;
   if (!ai) return "unavailable";
+  if (!repos.length) return "ready"; // nothing to ask about
   let authError = false;
   let degraded = false;
   log.info(`AI: ${ai.label}, up to ${ai.remaining()} calls`);
@@ -34,10 +35,10 @@ export async function runAi(
   const limited = withReserve(ai, reserve);
 
   // Each step fails on its own: a bad taxonomy answer must not cost the digest.
-  const step = async (name: string, run: () => Promise<void>) => {
+  const step = async (name: string, run: () => Promise<boolean>) => {
     if (authError) return;
     try {
-      await run();
+      if (!(await run())) degraded = true;
     } catch (error) {
       const message = (error as Error).message;
       if (error instanceof BudgetExhausted) log.info(`AI ${name} stopped: ${message}`);
@@ -55,8 +56,7 @@ export async function runAi(
   if (features.has("categorize")) await step("categories", () => categorize(repos, state, limited, cfg));
   if (features.has("describe")) await step("descriptions", () => describe(repos, state, limited, cfg));
   if (features.has("digest")) {
-    if (!window.length) state.digest = null;
-    else if (reserve) await step("digest", () => writeDigest(window, state, ai, cfg));
+    if (reserve) await step("digest", () => writeDigest(window, state, ai, cfg));
   }
   return authError ? "auth-error" : degraded ? "degraded" : "ready";
 }

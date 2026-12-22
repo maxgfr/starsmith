@@ -50,10 +50,18 @@ export function digestNeeded(window: Repo[], state: State, cfg: AiConfig): boole
   return cfg.refresh || !currentDigest(window, state, cfg);
 }
 
-/** Summarize what was starred lately. Only called when {@link digestNeeded}. */
-export async function writeDigest(window: Repo[], state: State, ai: AiClient, cfg: AiConfig): Promise<void> {
+/**
+ * Summarize what was starred lately. Only called when {@link digestNeeded}.
+ * Returns false when the model gave nothing usable.
+ */
+export async function writeDigest(
+  window: Repo[],
+  state: State,
+  ai: AiClient,
+  cfg: AiConfig,
+): Promise<boolean> {
   const newest = window[0];
-  if (!newest) return;
+  if (!newest) return true;
   const shown = window.slice(0, MAX_REPOS);
   const text = await ai.text({
     system: `You write the short editorial intro of a developer's awesome list of GitHub stars. ${UNTRUSTED_NOTE}`,
@@ -69,8 +77,8 @@ export async function writeDigest(window: Repo[], state: State, ai: AiClient, cf
   });
   const cleaned = cleanDigest(text);
   if (!cleaned) {
-    log.warn("The model returned an empty digest; keeping the previous one");
-    return;
+    log.warn("The model returned an empty digest");
+    return false;
   }
   state.digest = {
     text: cleaned,
@@ -79,4 +87,5 @@ export async function writeDigest(window: Repo[], state: State, ai: AiClient, cf
     language: cfg.language,
   };
   log.info("Wrote the digest");
+  return true;
 }

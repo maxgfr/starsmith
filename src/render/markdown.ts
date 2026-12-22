@@ -2,6 +2,7 @@ import { posix } from "node:path";
 import type { Config } from "../config.js";
 import { OTHERS, TOOL_NAME, TOOL_URL } from "../constants.js";
 import { format, type Messages } from "../i18n/index.js";
+import { log } from "../log.js";
 import { BADGE_LABELS } from "../pipeline/badges.js";
 import type { Entry, Group } from "../types.js";
 import {
@@ -196,6 +197,10 @@ function intro(model: RenderModel, slugger: Slugger): string[] {
   return parts;
 }
 
+function isTooBig(contents: string, config: Config): boolean {
+  return Buffer.byteLength(contents) > config.splitThreshold * 1000;
+}
+
 function joinBlocks(blocks: string[]): string {
   return `${blocks.filter(Boolean).join("\n\n")}\n`;
 }
@@ -222,9 +227,14 @@ export function renderSingle(model: RenderModel): string {
 
 /**
  * An index plus one file per group, for lists too big for a single page. The index keeps the
- * first `preview` entries of each group with a link to its full file.
+ * first `preview` entries of each group with a link to its full file. When it would still be too
+ * big, the previews go first, then the table of contents moves to a file of its own.
  */
-export function renderSplit(model: RenderModel, preview = model.config.splitPreview): OutputFile[] {
+export function renderSplit(
+  model: RenderModel,
+  preview = model.config.splitPreview,
+  separateContents = false,
+): OutputFile[] {
   const { config, t, groups } = model;
   const outDir = posix.dirname(config.output);
   const groupDir = posix.join(outDir, config.splitDir);
@@ -232,6 +242,8 @@ export function renderSplit(model: RenderModel, preview = model.config.splitPrev
   const taken = new Set<string>();
   const files: OutputFile[] = [];
   const toc: string[] = [];
+  /** The same links, from a file of the groups folder. */
+  const groupLinks: string[] = [];
   const sections: string[] = [];
   const flat = { ...config, collapseThreshold: 0 };
 
@@ -241,6 +253,7 @@ export function renderSplit(model: RenderModel, preview = model.config.splitPrev
     const link = posix.join(config.splitDir, name);
     const total = group.entries.length + group.hidden;
     toc.push(`- [${label} (${total})](${link})`);
+    groupLinks.push(`[${label} (${total})](${name})`);
     if (preview > 0) {
       const shown: Group = { name: group.name, entries: group.entries.slice(0, preview), hidden: 0 };
       sections.push(
@@ -258,10 +271,28 @@ export function renderSplit(model: RenderModel, preview = model.config.splitPrev
 
   const slugger = new Slugger();
   const blocks = intro(model, slugger);
-  blocks.push(`## ${t.contents}\n\n${toc.join("\n")}`, ...sections, legend(model), footer(model));
+  if (separateContents) {
+    const name = `${fileSlug(t.contents, taken)}.md`;
+    const back = `[${format(t.backTo, { title: config.title })}](${backLink})`;
+    const list = groupLinks.map((link) => `- ${link}`).join("\n");
+    files.push({ path: posix.join(groupDir, name), contents: joinBlocks([`# ${t.contents}`, back, list]) });
+    blocks.push(
+      `## ${t.contents}\n\n[${t.contents} (${groups.length})](${posix.join(config.splitDir, name)})`,
+    );
+  } else {
+    blocks.push(`## ${t.contents}\n\n${toc.join("\n")}`);
+  }
+  blocks.push(...sections, legend(model), footer(model));
   const index = joinBlocks(blocks);
-  // Previews must not push the index back over the limit the split exists to respect.
-  if (preview > 0 && Buffer.byteLength(index) > config.splitThreshold * 1000) return renderSplit(model, 0);
+  // Neither the previews nor the links may push the index back over the limit the split exists to respect.
+  if (isTooBig(index, config)) {
+    if (preview > 0) return renderSplit(model, 0);
+    if (!separateContents) return renderSplit(model, 0, true);
+  }
+  for (const { path, contents } of [{ path: config.output, contents: index }, ...files]) {
+    if (isTooBig(contents, config))
+      log.warn(`${path} is over split-threshold (${config.splitThreshold} KB) and cannot be split further`);
+  }
   return [{ path: config.output, contents: index }, ...files];
 }
 
@@ -270,10 +301,9 @@ export function renderSplit(model: RenderModel, preview = model.config.splitPrev
  * `split-threshold` (GitHub stops rendering very large Markdown files).
  */
 export function renderMarkdown(model: RenderModel): OutputFile[] {
-  const { split, splitThreshold } = model.config;
+  const { split } = model.config;
   if (split === "always") return renderSplit(model);
   const single = renderSingle(model);
-  if (split === "auto" && Buffer.byteLength(single) > splitThreshold * 1000 && model.groups.length > 1)
-    return renderSplit(model);
+  if (split === "auto" && isTooBig(single, model.config) && model.groups.length) return renderSplit(model);
   return [{ path: model.config.output, contents: single }];
 }

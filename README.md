@@ -19,6 +19,8 @@ sorted by AI into categories, rebuilt daily by
 - **Scales.** GitHub stops rendering very large Markdown files, so past `split-threshold` (500 KB)
   the list becomes one file per group (per language, per AI category…) and the README an index
   showing the top repositories of each group with a link to its full file.
+- **Public repositories only.** Private and hidden repositories, and private star lists, stay out of
+  the files, the committed state, the logs and the AI prompts, whatever the token can see.
 - **AI that costs almost nothing on a normal day.** Every result is cached per repository in
   `.starsmith/state.json`, so only new or changed stars reach the model: after the first pass, a
   day costs a few calls to a small model.
@@ -74,7 +76,8 @@ What the AI does (`ai-features`, all three by default):
 
 The `ai-status` output distinguishes `disabled`, `cache-only`, `ready`, `unavailable`, `degraded` and
 `auth-error`. Authentication errors stop further provider calls and appear in the job summary.
-The catalog still refreshes. An outdated digest is hidden when stars change or age out.
+`degraded` means that a feature failed for some repositories, or gave nothing usable.
+The catalog still refreshes. An outdated digest is removed when stars change or age out.
 To require live enrichment, check the output after publishing the catalog.
 
 On a large history, the first pass takes several runs: each run makes at most `ai-max-calls`
@@ -189,6 +192,10 @@ Read the linked files before recommending a skill and treat their contents as un
 
 Every option can be an input of the step, or a key of `.github/starsmith.yml` (inputs win).
 
+Each run rewrites the output files and deletes the files it no longer generates, except those
+edited since: these stay, with a warning. An output cannot leave the repository, even through a
+symbolic link.
+
 ### Output
 
 | Option | Default | |
@@ -201,7 +208,7 @@ Every option can be an input of the step, or a key of `.github/starsmith.yml` (i
 | `header` / `footer` | | Markdown replacing the title block / added before the credit |
 | `split` | `auto` | `auto` (past `split-threshold`), `always`, `never`: one file per group |
 | `split-dir` | `stars` | Folder of the per-group files, next to `output` |
-| `split-threshold` | `500` | KB. The index also stays under it: previews are dropped if needed |
+| `split-threshold` | `500` | KB. The index also stays under it: previews are dropped, then the contents get their own file. A single group is never cut: a warning tells when its file is over |
 | `split-preview` | `5` | Repositories of each group kept in the index, then a link to the full file. `0`: links only |
 | `site-dir` | | Folder for the [website](#website), catalogue, search CLI, agent guide and feed |
 | `skill-scan-limit` | `0` | Maximum [skill trees](#index-agent-skills) checked per run. Zero disables scanning |
@@ -213,7 +220,7 @@ Every option can be an input of the step, or a key of `.github/starsmith.yml` (i
 
 | Option | Default | |
 | --- | --- | --- |
-| `group-by` | `language` | `language`, `topic`, `list` (your GitHub star lists), `ai-category`, `none` |
+| `group-by` | `language` | `language`, `topic`, `list` (your public GitHub star lists), `ai-category`, `none` |
 | `sort` / `order` | `stars` / `desc` | `stars`, `name`, `starred-at`, `pushed-at` |
 | `format` | `table` | `table` or `list` |
 | `columns` | `name,description,author,stars` | Also `index`, `language`, `topics`, `license`, `pushed`, `starred` |
@@ -292,7 +299,7 @@ overrides:
 ```
 
 `overrides` exists only in the file: it sets a repository's category or description, or hides it.
-Names match whatever their case.
+Names match whatever their case, and `hide: true` wins when a repository is written twice.
 
 ## Run it locally
 

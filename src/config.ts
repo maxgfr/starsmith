@@ -251,6 +251,17 @@ export interface AiConfig {
   minCoverage: number;
 }
 
+/** Overrides by owner/name in lower case. Two spellings of a name add up, and hiding it always wins. */
+function mergeOverrides(overrides: Parsed["overrides"]): Config["overrides"] {
+  const merged: Config["overrides"] = {};
+  for (const [name, override] of Object.entries(overrides)) {
+    const key = name.trim().toLowerCase();
+    const previous = merged[key];
+    merged[key] = { ...previous, ...override, ...(previous?.hide && { hide: true }) };
+  }
+  return merged;
+}
+
 function toConfig(p: Parsed): Config {
   const provider = p["ai-provider"];
   const siteDir = p["site-dir"].trim().replace(/^\.\/|\/+$/g, "");
@@ -323,7 +334,7 @@ function toConfig(p: Parsed): Config {
       digestDays: p["ai-digest-days"],
       minCoverage: p["ai-min-coverage"],
     },
-    overrides: Object.fromEntries(Object.entries(p.overrides).map(([k, v]) => [k.trim().toLowerCase(), v])),
+    overrides: mergeOverrides(p.overrides),
     pinned: p.pinned,
   };
 }
@@ -372,11 +383,15 @@ export function parseArgs(argv: string[]): RawOptions {
   return out;
 }
 
-/** The YAML config file. Only the default one is optional: a mistyped path must not run with the defaults. */
-export function readConfigFile(workspace: string, path = CONFIG_PATH): RawOptions {
+/**
+ * The YAML config file. It is optional only when no path is given: a path that was asked for, even
+ * the default one, must not run with the defaults.
+ */
+export function readConfigFile(workspace: string, requested?: string): RawOptions {
+  const path = requested || CONFIG_PATH;
   const full = join(workspace, path);
   if (!existsSync(full)) {
-    if (path === CONFIG_PATH) return {};
+    if (!requested) return {};
     throw new Error(`Config file ${path} not found`);
   }
   const data = parseYaml(readFileSync(full, "utf8"));

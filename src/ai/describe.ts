@@ -33,20 +33,23 @@ export function describedOf(repo: Repo, state: State, language: string): string 
 /**
  * Rewrite descriptions as short, consistent one-liners in the configured language. Repositories
  * without a description or topics are left alone: there is nothing to summarize.
+ * Returns false when the provider failed for some of them.
  */
-export async function describe(repos: Repo[], state: State, ai: AiClient, cfg: AiConfig): Promise<void> {
+export async function describe(repos: Repo[], state: State, ai: AiClient, cfg: AiConfig): Promise<boolean> {
   const pending = repos
     .filter(
       (r) => (r.description || r.topics.length) && state.repos[r.id]?.dh !== describeHash(r, cfg.language),
     )
     .sort((a, b) => b.starredAt.localeCompare(a.starredAt));
-  if (!pending.length) return;
+  if (!pending.length) return true;
   log.info(`Rewriting ${pending.length} descriptions (${ai.remaining()} AI calls left)`);
   const language = languageName(cfg.language);
   const schema = z.object({ items: z.array(z.object({ n: z.number().int(), description: z.string() })) });
   let done = 0;
+  let failed = false;
 
   for (const batch of chunks(pending, cfg.batchSize)) {
+    const before = done;
     try {
       const result = await ai.json({
         schema,
@@ -67,12 +70,17 @@ export async function describe(repos: Repo[], state: State, ai: AiClient, cfg: A
         state.repos[repo.id] = { ...state.repos[repo.id], dh: describeHash(repo, cfg.language), description };
         done++;
       }
+      if (done === before) {
+        failed = true;
+        log.warn("The model returned nothing usable for a batch");
+      }
     } catch (error) {
       if (error instanceof AiCallError && error.detail.code === "auth") throw error;
       if (error instanceof BudgetExhausted) {
         log.info(`Stopping descriptions: ${error.message}`);
         break;
       }
+      failed = true;
       if (
         error instanceof AiCallError &&
         !error.detail.retryable &&
@@ -85,4 +93,5 @@ export async function describe(repos: Repo[], state: State, ai: AiClient, cfg: A
     }
   }
   log.info(`Rewrote ${done} descriptions`);
+  return !failed;
 }

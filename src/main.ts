@@ -1,6 +1,5 @@
 import * as core from "@actions/core";
 import { parseArgs, readActionInputs, readConfigFile, resolveConfig } from "./config.js";
-import { CONFIG_PATH } from "./constants.js";
 import { createGraphql, createRest } from "./github/client.js";
 import { log } from "./log.js";
 import { run } from "./run.js";
@@ -15,7 +14,7 @@ async function main(): Promise<void> {
   const args = parseArgs(process.argv.slice(2));
   const workspace = String(args.workspace ?? env.GITHUB_WORKSPACE ?? process.cwd());
   delete args.workspace;
-  const configPath = String(args.config ?? env.INPUT_CONFIG ?? "").trim() || CONFIG_PATH;
+  const configPath = String(args.config ?? env.INPUT_CONFIG ?? "").trim();
 
   const config = resolveConfig(readConfigFile(workspace, configPath), readActionInputs(env), args);
   config.token ||= env.GITHUB_TOKEN ?? env.GH_TOKEN ?? "";

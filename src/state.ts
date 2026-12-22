@@ -40,6 +40,8 @@ export interface State {
   contentHash: string | null;
   /** Files written by the last run, so files a new run no longer writes get deleted. */
   files: string[];
+  /** Hash of each of these files, to delete only what nobody has edited since. */
+  fileHashes: Record<string, string>;
   /** Newest starredAt seen, to count the stars added since the previous run. */
   newest: string | null;
   taxonomy: Taxonomy | null;
@@ -53,6 +55,7 @@ export function emptyState(): State {
     updatedAt: null,
     contentHash: null,
     files: [],
+    fileHashes: {},
     newest: null,
     taxonomy: null,
     digest: null,
@@ -80,7 +83,7 @@ export function loadState(workspace: string): State {
   }
 }
 
-/** Drop annotations of repositories that are no longer starred. */
+/** Drop annotations of repositories that are no longer listed. */
 export function pruneState(state: State, ids: Set<string>): void {
   for (const id of Object.keys(state.repos)) if (!ids.has(id)) delete state.repos[id];
 }

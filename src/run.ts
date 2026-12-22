@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, join, posix } from "node:path";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, isAbsolute, join, posix, relative as relativePath, sep } from "node:path";
 import type { AiClient } from "./ai/client.js";
 import { categoryCoverage, categoryOf, currentDigest, describedOf, digestWindow, runAi } from "./ai/index.js";
 import type { Config } from "./config.js";
@@ -59,6 +59,25 @@ export function safePath(path: string): string {
   return normalized;
 }
 
+/** Refuse a path that a link leads out of the workspace, whether the file exists or not. */
+function assertInside(workspace: string, path: string): void {
+  if (!existsSync(workspace)) return; // created on the first write
+  const root = realpathSync(workspace);
+  let full = workspace;
+  for (const part of path.split("/")) {
+    full = join(full, part);
+    if (!lstatSync(full, { throwIfNoEntry: false })) return;
+    let target: string | null = null;
+    try {
+      target = relativePath(root, realpathSync(full));
+    } catch {
+      // A link to nothing: where it leads cannot be checked, and writing would create the target.
+    }
+    if (target === null || target === ".." || target.startsWith(`..${sep}`) || isAbsolute(target))
+      throw new Error(`Output path "${path}" goes through a link that leaves the repository`);
+  }
+}
+
 function effectiveGroupMode(config: Config, repos: Repo[], state: State): GroupMode {
   if (config.groupBy !== "ai-category") return config.groupBy;
   if (!config.ai.enabled || !config.ai.features.includes("categorize")) {
@@ -110,16 +129,21 @@ export async function run(options: RunOptions): Promise<RunResult> {
   if (!username) throw new Error("No username: set the username input");
   const t = messages(config.locale);
 
+  assertInside(workspace, STATE_PATH);
+
   const data = await log.group("Fetch stars", () =>
     options.fetchData
       ? options.fetchData()
       : fetchStars(options.rest as RestFn, options.gql, username, config.groupBy === "list"),
   );
-  // A local token can see private repositories. Never include these in public files or model input.
-  const visible = data.repos.filter((repo) => !repo.private);
+  // A local token can see private repositories. Never include these, or the hidden ones, in public
+  // files (the state is one of them), logs or model input.
+  const visible = data.repos.filter(
+    (repo) => !repo.private && !config.overrides[repo.nameWithOwner.toLowerCase()]?.hide,
+  );
   const state = loadState(workspace);
-  pruneState(state, new Set(visible.map((r) => r.id)));
   const repos = filterRepos(visible, config, username);
+  pruneState(state, new Set(repos.map((r) => r.id)));
   const newest = byStarredDesc(visible)[0]?.starredAt ?? null;
   const newStars = state.newest ? visible.filter((r) => r.starredAt > (state.newest as string)).length : 0;
   state.newest = newest;
@@ -136,16 +160,18 @@ export async function run(options: RunOptions): Promise<RunResult> {
   const byName = new Map(entries.map((e) => [e.nameWithOwner.toLowerCase(), e]));
   const pinned = config.pinned.map((n) => byName.get(n.toLowerCase())).filter((e): e is Entry => !!e);
   const recent = config.recentCount > 0 ? byStarredDesc(entries).slice(0, config.recentCount) : [];
-  const window =
-    config.ai.enabled && config.ai.features.includes("digest") ? digestWindow(repos, config.ai, today) : [];
+  const window = digestWindow(repos, config.ai, today);
   const cached = currentDigest(window, state, config.ai);
-  const digest = cached
-    ? {
-        text: cached.text,
-        count: window.length,
-        days: config.ai.digestDays,
-      }
-    : null;
+  // An outdated digest can name a repository that is now private, hidden or no longer starred.
+  if (!cached) state.digest = null;
+  const digest =
+    cached && config.ai.enabled && config.ai.features.includes("digest")
+      ? {
+          text: cached.text,
+          count: window.length,
+          days: config.ai.digestDays,
+        }
+      : null;
 
   const outputs: OutputFile[] = renderMarkdown({
     config: { ...config, output: safePath(config.output) },
@@ -228,8 +254,10 @@ export async function run(options: RunOptions): Promise<RunResult> {
     file.contents = file.contents.replaceAll(UPDATED_BADGE, shieldsText(date)).replaceAll(UPDATED, date);
   }
 
-  const previous = state.files;
+  const { files: previous, fileHashes } = state;
+  for (const path of [...paths, ...previous.map(safePath)]) assertInside(workspace, path);
   state.files = [...paths].sort();
+  state.fileHashes = Object.fromEntries(outputs.map((f) => [f.path, hash(f.contents)]));
   outputs.push({ path: STATE_PATH, contents: serializeState(state) });
 
   const changes: FileChange[] = outputs
@@ -237,7 +265,17 @@ export async function run(options: RunOptions): Promise<RunResult> {
     .map((f) => ({ path: f.path, contents: f.contents }));
   for (const stale of previous) {
     const path = safePath(stale);
-    if (!paths.includes(path) && existsSync(join(workspace, path))) changes.push({ path, contents: null });
+    if (paths.includes(path)) continue;
+    const contents = readWorkspaceFile(workspace, path);
+    if (contents === null) continue;
+    if (hash(contents) === fileHashes[stale]) changes.push({ path, contents: null });
+    else {
+      log.warn(
+        fileHashes[stale]
+          ? `${path} is no longer generated, but it was edited since the last run: kept. Delete it if you do not need it`
+          : `${path} is no longer generated, but nothing tells whether it was edited: kept. Delete it if you do not need it`,
+      );
+    }
   }
 
   const result: RunResult = {

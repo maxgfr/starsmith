@@ -1,5 +1,5 @@
 import { describe, expect, spyOn, test } from "bun:test";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { AiCallError } from "../src/ai/client.js";
 import { STATE_PATH } from "../src/constants.js";
@@ -31,16 +31,17 @@ describe("run", () => {
   test("excludes private stars from counts, model input and all generated files", async () => {
     const ws = tempDir();
     const hidden = repo({ nameWithOwner: "org/personal", private: true, starredAt: "2026-11-12T10:00:00Z" });
+    const ai = fakeAi(() => ({}));
     const result = await go(
       ws,
       { "site-dir": "docs", ai: true },
       {
         fetchData: fetchData([hidden]),
-        aiClient: fakeAi(() => {
-          throw Error("unexpected AI request");
-        }),
+        aiClient: ai,
       },
     );
+    // Counted here: an exception of the client would only be logged.
+    expect(ai.calls).toBe(0);
     expect(result.total).toBe(0);
     expect(JSON.stringify(result.changes)).not.toContain("org/personal");
     expect(readFileSync(join(ws, STATE_PATH), "utf8")).not.toContain(hidden.starredAt);
@@ -101,6 +102,83 @@ describe("run", () => {
     expect(existsSync(join(ws, "stars/c-sharp.md"))).toBe(false);
   });
 
+  test("no longer generated: deleted when untouched, kept when edited", async () => {
+    const ws = tempDir();
+    await go(ws, { split: "always" });
+    const notes = "# My own notes\n";
+    writeFileSync(join(ws, "README.md"), notes);
+    writeFileSync(join(ws, "stars/rust.md"), notes);
+    const warn = spyOn(log, "warn").mockImplementation(() => {});
+    try {
+      const result = await go(ws, { output: "STARS.md" });
+      expect(result.changes.filter((c) => c.contents === null).map((c) => c.path)).toEqual([
+        "stars/c-plus-plus.md",
+        "stars/c-sharp.md",
+        "stars/c.md",
+        "stars/javascript.md",
+        "stars/others.md",
+      ]);
+      expect(readFileSync(join(ws, "README.md"), "utf8")).toBe(notes);
+      expect(readFileSync(join(ws, "stars/rust.md"), "utf8")).toBe(notes);
+      expect(existsSync(join(ws, "stars/c.md"))).toBe(false);
+      const messages = warn.mock.calls.map((call) => String(call[0]));
+      expect(messages.filter((m) => m.includes("edited since the last run: kept"))).toHaveLength(2);
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  test("a file listed by an older version is kept, as nothing tells if it was edited", async () => {
+    const ws = tempDir();
+    await go(ws);
+    const state = JSON.parse(readFileSync(join(ws, STATE_PATH), "utf8"));
+    delete state.fileHashes;
+    writeFileSync(join(ws, STATE_PATH), JSON.stringify(state));
+    const result = await go(ws, { output: "STARS.md" });
+    expect(result.changes.map((c) => c.path)).toEqual(["STARS.md", STATE_PATH]);
+    expect(existsSync(join(ws, "README.md"))).toBe(true);
+  });
+
+  test("refuses an output that a link leads out of the workspace, before it writes anything", async () => {
+    const links: [link: string, target: string][] = [
+      ["README.md", "notes.md"],
+      ["README.md", "missing.md"],
+      ["docs", "."],
+      [".starsmith", "."],
+    ];
+    for (const [link, target] of links) {
+      const ws = tempDir();
+      const outside = tempDir();
+      writeFileSync(join(outside, "notes.md"), "mine");
+      symlinkSync(join(outside, target), join(ws, link));
+      for (const dry of [true, false]) {
+        await expect(go(ws, { "json-output": "docs/stars.json", "dry-run": dry })).rejects.toThrow(
+          "leaves the repository",
+        );
+      }
+      expect(readFileSync(join(outside, "notes.md"), "utf8")).toBe("mine");
+      expect(existsSync(join(outside, "missing.md"))).toBe(false);
+      expect(existsSync(join(outside, "stars.json"))).toBe(false);
+      expect(existsSync(join(outside, "state.json"))).toBe(false);
+      expect(existsSync(join(ws, "stars.json"))).toBe(false);
+    }
+  });
+
+  test("a link inside the workspace, and a workspace that is a link, still work", async () => {
+    const ws = tempDir();
+    mkdirSync(join(ws, "docs"));
+    writeFileSync(join(ws, "docs/list.md"), "");
+    symlinkSync("docs/list.md", join(ws, "README.md"));
+    const link = join(tempDir(), "workspace");
+    symlinkSync(ws, link);
+    await go(link);
+    expect(readFileSync(join(ws, "docs/list.md"), "utf8")).toContain("# Awesome Stars");
+
+    const missing = join(tempDir(), "new", "folder");
+    await go(missing);
+    expect(existsSync(join(missing, "README.md"))).toBe(true);
+  });
+
   test("split-preview: 0 keeps only the links", async () => {
     const ws = tempDir();
     await go(ws, { split: "always", "split-preview": 0 });
@@ -123,6 +201,36 @@ describe("run", () => {
     const index = readFileSync(join(ws, "README.md"), "utf8");
     expect(Buffer.byteLength(index)).toBeLessThan(30_000);
     expect(index).not.toContain("→ All");
+
+    // 400 groups: their links alone are over the threshold.
+    const groups = Array.from({ length: 400 }, (_, i) =>
+      repo({ nameWithOwner: `org/repo-${i}`, language: `Language ${i}` }),
+    );
+    const wide = tempDir();
+    await go(wide, { "split-threshold": 10, stats: false }, { fetchData: fetchData(groups) });
+    const top = readFileSync(join(wide, "README.md"), "utf8");
+    expect(Buffer.byteLength(top)).toBeLessThan(10_000);
+    expect(top).toContain("[Contents (400)](stars/contents.md)");
+    const contents = readFileSync(join(wide, "stars/contents.md"), "utf8");
+    expect(contents).toContain("](../README.md)");
+    const links = [...contents.matchAll(/^- \[.*]\((.*)\)$/gm)].map((match) => match[1] as string);
+    expect(links).toHaveLength(400);
+    for (const link of links) expect(existsSync(join(wide, "stars", link))).toBe(true);
+
+    // One group cannot be spread over several files, but the index can still be small.
+    const rust = many.map((r) => ({ ...r, language: "Rust" }));
+    const warn = spyOn(log, "warn").mockImplementation(() => {});
+    try {
+      const single = tempDir();
+      await go(single, { "split-threshold": 30 }, { fetchData: fetchData(rust) });
+      expect(Buffer.byteLength(readFileSync(join(single, "README.md")))).toBeLessThan(30_000);
+      expect(readFileSync(join(single, "stars/rust.md"), "utf8")).toContain("repo-399");
+      expect(warn.mock.calls.map((call) => String(call[0])).join()).toContain(
+        "stars/rust.md is over split-threshold",
+      );
+    } finally {
+      warn.mockRestore();
+    }
 
     const small = tempDir();
     const unsplit = await go(small, { "split-threshold": 5000 }, { fetchData: fetchData(many) });
@@ -152,6 +260,38 @@ describe("run", () => {
     expect(result.total).toBe(7);
     expect(readme).not.toContain("vercel/next.js");
     expect(readme).toContain("My words");
+  });
+
+  test("a hidden repository leaves no trace, whatever was cached about it", async () => {
+    const ws = tempDir();
+    const options = { ai: true, "site-dir": "docs", "split-dir": "groups", split: "always" };
+    const secret = repo({ nameWithOwner: "org/skills1", starredAt: "2026-11-12T08:00:00Z" });
+    const data = { fetchData: fetchData([...REPOS, secret]) };
+    const ai = fakeAi((prompt, kind) => {
+      if (kind === "text") return "Lately: org/skills1.";
+      if (prompt.includes("Propose")) return { categories: ["Tools", "Web", "Data"] };
+      const lines = prompt.split("\n").filter((line) => /^\d+\. /.test(line));
+      return { items: lines.map((line, i) => ({ n: i + 1, category: "Tools", description: line })) };
+    });
+    await go(ws, options, { ...data, aiClient: ai });
+    expect(readFileSync(join(ws, STATE_PATH), "utf8")).toContain("org/skills1");
+
+    // Written twice, as when a later entry only meant to add a description.
+    const overrides = { "Org/Skills1": { hide: true }, "org/skills1": { description: "changed" } };
+    const prompts: string[] = [];
+    const next = fakeAi((prompt) => {
+      prompts.push(prompt);
+      return "";
+    });
+    const info = spyOn(log, "info").mockImplementation(() => {});
+    const result = await go(ws, { ...options, overrides }, { ...data, aiClient: next });
+    const logs = JSON.stringify(info.mock.calls);
+    info.mockRestore();
+    expect(result.total).toBe(8);
+    for (const text of [...result.files.map((f) => readFileSync(join(ws, f), "utf8")), ...prompts, logs]) {
+      expect(text).not.toContain("skills1");
+      expect(text).not.toContain(secret.starredAt);
+    }
   });
 
   test("the feed stays well-formed with control characters in a description", async () => {
@@ -256,6 +396,48 @@ describe("run with AI", () => {
     expect(ai.calls).toBe(1);
     expect(result.total).toBe(8);
     expect(readFileSync(join(ws, "README.md"), "utf8")).toContain("vercel/next.js");
+  });
+
+  test("the digest that names a repository goes when it becomes private, also from the state", async () => {
+    for (const later of [{ ai: true, "ai-max-calls": 0 }, { ai: false }]) {
+      const ws = tempDir();
+      const starred = [
+        repo({ nameWithOwner: "a/public", starredAt: "2026-11-10T00:00:00Z" }),
+        repo({ nameWithOwner: "a/next.js", starredAt: "2026-11-09T10:00:00Z" }),
+      ];
+      const options = { commit: false, ai: true };
+      await go(ws, options, { fetchData: fetchData(starred), aiClient: fakeAi(answer) });
+      const state = () => readFileSync(join(ws, STATE_PATH), "utf8");
+      expect(state()).toContain("next.js");
+
+      const now = starred.map((r) => (r.name === "next.js" ? { ...r, private: true } : r));
+      await go(ws, later, { fetchData: fetchData(now), aiClient: fakeAi(answer) });
+      expect(state()).not.toContain("next.js");
+      expect(readFileSync(join(ws, "README.md"), "utf8")).not.toContain("next.js");
+    }
+  });
+
+  test("an AI that fails or answers nothing usable is reported as degraded", async () => {
+    const options = { ai: true, "ai-features": "categorize,describe", "ai-categories": "CLI" };
+    const refused = () => {
+      throw new AiCallError({ code: "invalid-request", status: 400, retryable: false, message: "bad" });
+    };
+    for (const reply of [refused, () => ({ items: [] })]) {
+      const failed = await go(tempDir(), options, { aiClient: fakeAi(reply) });
+      expect(failed.aiStatus).toBe("degraded");
+    }
+    const emptyDigest = await go(
+      tempDir(),
+      { ai: true, "ai-features": "digest" },
+      { aiClient: fakeAi(() => "") },
+    );
+    expect(emptyDigest.aiStatus).toBe("degraded");
+
+    const working = await go(tempDir(), { ai: true }, { aiClient: fakeAi(answer) });
+    expect(working.aiStatus).toBe("ready");
+    // Out of budget is not a failure: the next run goes on.
+    const partial = await go(tempDir(), { ai: true, "ai-batch-size": 2 }, { aiClient: fakeAi(answer, 3) });
+    expect(partial.aiStatus).toBe("ready");
   });
 
   test("cache-only mode preserves valid annotations but hides a digest when a star disappears", async () => {

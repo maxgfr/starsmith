@@ -7,7 +7,7 @@ const LISTS_QUERY = `
     user(login: $login) {
       lists(first: 50, after: $cursor) {
         pageInfo { hasNextPage endCursor }
-        nodes { id name description }
+        nodes { id name description isPrivate }
       }
     }
   }
@@ -86,15 +86,26 @@ export function normalizeRepo(raw: RestRepo, starredAt: string): Repo {
   };
 }
 
-/** The last page number in a Link header, or 1 when there is no next page. */
+/** The last page number in a Link header, or 1 when it does not say. */
 export function lastPage(link: string | null): number {
   const match = link?.match(/[?&]page=(\d+)[^>]*>;\s*rel="last"/);
   return match ? Number(match[1]) : 1;
 }
 
+const hasNext = (link: string | null) => /;\s*rel="next"/.test(link ?? "");
+
 const STAR_ACCEPT = "application/vnd.github.star+json";
 const PER_PAGE = 100;
 const CONCURRENCY = 6;
+
+/** One page of stars. An answer of another shape must stop the run: read as no star, it would empty the list. */
+function checkPage(data: unknown): RestStar[] {
+  const valid =
+    Array.isArray(data) &&
+    data.every((star) => typeof star?.starred_at === "string" && (!star.repo || star.repo.node_id));
+  if (!valid) throw new Error("GitHub returned the stars in an unexpected format: nothing was changed");
+  return data;
+}
 
 /**
  * Every star, newest first. The REST API numbers its pages, so after the first one the others
@@ -103,19 +114,32 @@ const CONCURRENCY = 6;
 export async function fetchStarredRepos(rest: RestFn, login: string): Promise<Repo[]> {
   const path = (page: number) =>
     `/users/${encodeURIComponent(login)}/starred?per_page=${PER_PAGE}&page=${page}&sort=created&direction=desc`;
-  const first = await rest<RestStar[]>(path(1), STAR_ACCEPT);
+  const fetchPage = async (page: number) => {
+    const { data, link } = await rest<unknown>(path(page), STAR_ACCEPT);
+    return { stars: checkPage(data), more: hasNext(link) };
+  };
+  const first = await rest<unknown>(path(1), STAR_ACCEPT);
   const last = lastPage(first.link);
-  const pages: RestStar[][] = [first.data];
+  const pages: RestStar[][] = [checkPage(first.data)];
+  // The last known page can have a next one: GitHub does not always give the number of pages.
+  let more = hasNext(first.link);
   let next = 2;
   let done = 1;
   const worker = async () => {
     while (next <= last) {
       const page = next++;
-      pages[page - 1] = (await rest<RestStar[]>(path(page), STAR_ACCEPT)).data;
+      const result = await fetchPage(page);
+      pages[page - 1] = result.stars;
+      if (page === last) more = result.more;
       if (++done % 10 === 0) log.info(`Fetched ${done}/${last} pages of stars`);
     }
   };
   await Promise.all(Array.from({ length: Math.min(CONCURRENCY, last - 1) }, worker));
+  for (let page = last + 1; more; page++) {
+    const result = await fetchPage(page);
+    pages.push(result.stars);
+    more = result.more;
+  }
 
   // A star added mid-fetch shifts the pages: drop the duplicate it creates.
   const seen = new Set<string>();
@@ -129,8 +153,15 @@ export async function fetchStarredRepos(rest: RestFn, login: string): Promise<Re
   return repos;
 }
 
+interface ListNode {
+  id: string;
+  name: string;
+  description: string | null;
+  isPrivate?: boolean;
+}
+
 interface ListsPage {
-  user: { lists: { pageInfo: PageInfo; nodes: { id: string; name: string; description: string | null }[] } };
+  user: { lists: { pageInfo: PageInfo; nodes: ListNode[] } };
 }
 
 interface ListItemsPage {
@@ -139,10 +170,16 @@ interface ListItemsPage {
 
 export async function fetchStarLists(gql: GraphqlFn, login: string): Promise<StarList[]> {
   const lists: StarList[] = [];
+  let hidden = 0;
   let cursor: string | null = null;
   do {
     const page: ListsPage = await gql<ListsPage>(LISTS_QUERY, { login, cursor });
     for (const node of page.user.lists.nodes) {
+      // The token of the owner sees private lists too. Their names would become public headings.
+      if (node.isPrivate) {
+        hidden++;
+        continue;
+      }
       const repoIds: string[] = [];
       let itemCursor: string | null = null;
       do {
@@ -158,7 +195,7 @@ export async function fetchStarLists(gql: GraphqlFn, login: string): Promise<Sta
     }
     cursor = page.user.lists.pageInfo.hasNextPage ? page.user.lists.pageInfo.endCursor : null;
   } while (cursor);
-  log.info(`Fetched ${lists.length} star lists`);
+  log.info(`Fetched ${lists.length} star lists${hidden ? `, left out ${hidden} private` : ""}`);
   return lists;
 }
 
