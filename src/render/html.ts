@@ -160,8 +160,10 @@ arch.addEventListener("change",()=>{state.hideArchived=arch.checked;sync()});
 groupSel.addEventListener("change",()=>{state.group=groupSel.value;sync()});
 document.addEventListener("keydown",e=>{if(e.key==="/"&&document.activeElement!==q){e.preventDefault();q.focus()}});
 new IntersectionObserver(es=>{if(es[0].isIntersecting&&state.limit<list.length){state.limit+=120;render()}},{rootMargin:"600px"}).observe($("#more"));
-const root=document.documentElement,stored=localStorage.getItem("theme");if(stored)root.dataset.theme=stored;
-$("#theme").addEventListener("click",()=>{const dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;root.dataset.theme=dark?"light":"dark";localStorage.setItem("theme",root.dataset.theme)});
+// Reading the storage throws when the browser blocks site data: the list must show all the same.
+const store={get(){try{return localStorage.getItem("theme")}catch{return null}},set(v){try{localStorage.setItem("theme",v)}catch{}}};
+const root=document.documentElement,stored=store.get();if(stored)root.dataset.theme=stored;
+$("#theme").addEventListener("click",()=>{const dark=root.dataset.theme?root.dataset.theme==="dark":matchMedia("(prefers-color-scheme: dark)").matches;root.dataset.theme=dark?"light":"dark";store.set(root.dataset.theme)});
 sync();
 `;
 

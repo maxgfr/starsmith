@@ -21,6 +21,7 @@ export function formatStars(n: number, style: "compact" | "exact"): string {
 export function escapeMarkdown(text: string): string {
   return text
     .replace(/\r?\n/g, " ")
+    .replace(/\\/g, "\\\\") // first: it must not escape the escapes added below
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")

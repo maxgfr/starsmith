@@ -143,6 +143,34 @@ describe("run", () => {
     expect(readFileSync(join(ws, "feed.xml"), "utf8")).toContain("<title>vercel/next.js</title>");
   });
 
+  test("overrides apply whatever the case of the repository name", async () => {
+    const ws = tempDir();
+    const result = await go(ws, {
+      overrides: { "Vercel/Next.js": { hide: true }, "Facebook/React": { description: "My words" } },
+    });
+    const readme = readFileSync(join(ws, "README.md"), "utf8");
+    expect(result.total).toBe(7);
+    expect(readme).not.toContain("vercel/next.js");
+    expect(readme).toContain("My words");
+  });
+
+  test("the feed stays well-formed with control characters in a description", async () => {
+    const ws = tempDir();
+    const odd = repo({ nameWithOwner: "a/b", description: "bell \u0007 escape \u001b[1m bad \uffff end 🚀" });
+    await go(ws, { "feed-output": "feed.xml" }, { fetchData: fetchData([odd]) });
+    const feed = readFileSync(join(ws, "feed.xml"), "utf8");
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: the characters XML 1.0 forbids
+    expect(feed).not.toMatch(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/);
+    expect(feed).toContain("bell  escape [1m bad  end 🚀");
+  });
+
+  test("a locale with a region builds the site", async () => {
+    const ws = tempDir();
+    await go(ws, { locale: "fr_FR", "html-output": "index.html" });
+    expect(readFileSync(join(ws, "index.html"), "utf8")).toContain('<html lang="fr-FR">');
+    expect(readFileSync(join(ws, "README.md"), "utf8")).toContain("## Sommaire");
+  });
+
   test("links in the description become anchors on the site, nothing else does", async () => {
     const ws = tempDir();
     await go(ws, {

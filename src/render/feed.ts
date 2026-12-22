@@ -2,8 +2,18 @@ import { TOOL_NAME, TOOL_URL } from "../constants.js";
 import { format, type Messages } from "../i18n/index.js";
 import type { Entry } from "../types.js";
 
+/** XML 1.0 has no way to write these characters, even escaped: one of them breaks the whole feed. */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: they are the ones to remove
+const NOT_XML = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/g;
+
 const xml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  s
+    .toWellFormed()
+    .replace(NOT_XML, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 
 /** An Atom feed of the latest stars. Its `updated` is the newest star, not the run time. */
 export function renderFeed(

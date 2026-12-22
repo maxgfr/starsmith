@@ -50,6 +50,12 @@ test("escapeMarkdown neutralizes table and HTML syntax", () => {
   expect(escapeMarkdown("a | b <script> [x](y)\nz")).toBe("a \\| b &lt;script&gt; \\[x\\](y) z");
 });
 
+test("escapeMarkdown escapes backslashes, so text cannot undo the escaping", () => {
+  // Unescaped, the first closes the table cell and the second becomes a live link.
+  expect(escapeMarkdown("a \\| b")).toBe("a \\\\\\| b");
+  expect(escapeMarkdown("\\[x\\](https://evil.example)")).toBe("\\\\\\[x\\\\\\](https://evil.example)");
+});
+
 test("shieldsText escapes dashes, underscores and spaces", () => {
   expect(shieldsText("2026-11-12")).toBe("2026--11--12");
   expect(shieldsText("Mis à jour")).toBe("Mis_%C3%A0_jour");
