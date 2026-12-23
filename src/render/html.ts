@@ -138,7 +138,7 @@ function render(){
   const partialText=partial?fmt(T.partial,{count:partial.toLocaleString(D.locale)}):"";
   list.slice(0,state.limit).forEach((hit,i)=>{if(partial&&full&&i===full)frag.append(el("h2",{class:"partial",text:partialText}));frag.append(card(hit))});
   grid.append(frag);
-  $("#status").textContent=[fmt(T.results,{count:full.toLocaleString(D.locale)}),partialText].filter(Boolean).join(" · ");
+  $("#status").textContent=[fmt(full===1?T.result:T.results,{count:full.toLocaleString(D.locale)}),partialText].filter(Boolean).join(" · ");
   $("#empty").hidden=list.length>0;
 }
 function sync(){

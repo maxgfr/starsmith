@@ -52,6 +52,7 @@ export const en = {
     sortPushed: "Recently pushed",
     sortName: "Name",
     hideArchived: "Hide archived",
+    result: "{count} repository",
     results: "{count} repositories",
     partial: "{count} with only some of the words",
     noResults: "No repository matches.",

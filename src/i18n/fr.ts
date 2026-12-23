@@ -52,6 +52,7 @@ export const fr: Messages = {
     sortPushed: "Mis à jour récemment",
     sortName: "Nom",
     hideArchived: "Masquer les archivés",
+    result: "{count} dépôt",
     results: "{count} dépôts",
     partial: "{count} avec une partie des mots seulement",
     noResults: "Aucun dépôt ne correspond.",
