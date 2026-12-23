@@ -53,6 +53,7 @@ export const en = {
     sortName: "Name",
     hideArchived: "Hide archived",
     results: "{count} repositories",
+    partial: "{count} with only some of the words",
     noResults: "No repository matches.",
     theme: "Toggle dark mode",
     homepage: "Homepage",

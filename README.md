@@ -171,7 +171,8 @@ node docs/search.mjs "react" --source https://example.org/stars/stars.json
 
 The page and CLI rank locally using sparse TF-IDF vectors over repository names, descriptions,
 topics, languages, groups and skill folder names. They handle common French and English terms
-and prefer exact project names. Use short keywords for best results. The only network request
+and prefer exact project names. Repositories that match every word come first; those
+that match only some of them follow, with the words they lack in `missing`. The only network request
 at query time is to download the catalogue when you explicitly pass an HTTPS source.
 No API key, external embeddings or vector database is required.
 

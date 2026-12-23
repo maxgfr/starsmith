@@ -53,6 +53,7 @@ export const fr: Messages = {
     sortName: "Nom",
     hideArchived: "Masquer les archivés",
     results: "{count} dépôts",
+    partial: "{count} avec une partie des mots seulement",
     noResults: "Aucun dépôt ne correspond.",
     theme: "Basculer le mode sombre",
     homepage: "Site",

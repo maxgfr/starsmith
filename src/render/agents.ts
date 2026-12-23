@@ -33,7 +33,7 @@ export function renderAgents(
 
 - [Catalogue](${href(relative)}) contains a JSON object with user, updated, total and repos. Use --recent to sort matches by starredAt. Filter repos locally before loading results into context.
 - [Search CLI](${href("search.mjs")}) runs with Node.js 22+ and no dependencies. From the repository root run \`node ${JSON.stringify(command)} "design skills" --limit 5\`.
-- Search uses weighted TF-IDF over names, descriptions, topics, languages, groups and skill names. Prefer short keywords. Results include direct GitHub URLs and matching terms.
+- Search uses weighted TF-IDF over names, descriptions, topics, languages, groups and skill names. Prefer short keywords. Results include direct GitHub URLs and matching terms. Repositories that match every word come first; the others list the words they lack in \`missing\`.
 ${skillsGuide}`;
   const files = [
     { path: command, contents: `${search}\n${cli.replace("__CATALOG__", () => JSON.stringify(relative))}` },

@@ -28,8 +28,13 @@ async function main() {
     data = JSON.parse(await readFile(source, "utf8"));
   }
   const hits = createSearch(data.repos)(query, values.skills);
-  if (values.recent) hits.sort((a, b) => b.repo.starredAt.localeCompare(a.repo.starredAt));
-  const results = hits.slice(0, limit).map(({ repo, matched, skills }) => ({
+  if (values.recent)
+    hits.sort(
+      (a, b) =>
+        Number(a.missing.length > 0) - Number(b.missing.length > 0) ||
+        b.repo.starredAt.localeCompare(a.repo.starredAt),
+    );
+  const results = hits.slice(0, limit).map(({ repo, matched, missing, skills }) => ({
     name: repo.name,
     url: repo.url,
     description: repo.description,
@@ -40,11 +45,17 @@ async function main() {
     pushedAt: repo.pushedAt,
     ...(repo.skillsStale && { skillsStale: true }),
     matched,
+    ...(missing.length && { missing }),
     skills,
     ...(repo.skillsPartial && { skillsPartial: true }),
   }));
+  const partial = hits.filter((hit) => hit.missing.length).length;
   console.log(
-    JSON.stringify({ user: data.user, updated: data.updated, query, total: hits.length, results }, null, 2),
+    JSON.stringify(
+      { user: data.user, updated: data.updated, query, total: hits.length, partial, results },
+      null,
+      2,
+    ),
   );
 }
 

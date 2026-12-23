@@ -67,6 +67,7 @@ nav .count{font-variant-numeric:tabular-nums;opacity:.7}
 #group-select{display:none}
 .status{color:var(--muted);font-size:14px;margin:0 0 12px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px}
+.partial{grid-column:1/-1;margin:12px 0 0;color:var(--muted);font-size:14px;font-weight:400}
 .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);min-width:0}
 .card h3{margin:0;font-size:15px;line-height:1.3;overflow-wrap:anywhere}
 .card h3 a{text-decoration:none}
@@ -133,9 +134,11 @@ let list=[];
 function render(){
   const grid=$("#grid");grid.replaceChildren();
   const frag=document.createDocumentFragment();
-  for(const r of list.slice(0,state.limit)) frag.append(card(r));
+  const full=list.filter(hit=>!hit.missing?.length).length,partial=list.length-full;
+  const partialText=partial?fmt(T.partial,{count:partial.toLocaleString(D.locale)}):"";
+  list.slice(0,state.limit).forEach((hit,i)=>{if(partial&&full&&i===full)frag.append(el("h2",{class:"partial",text:partialText}));frag.append(card(hit))});
   grid.append(frag);
-  $("#status").textContent=fmt(T.results,{count:list.length.toLocaleString(D.locale)});
+  $("#status").textContent=[fmt(T.results,{count:full.toLocaleString(D.locale)}),partialText].filter(Boolean).join(" · ");
   $("#empty").hidden=list.length>0;
 }
 function sync(){
@@ -145,7 +148,7 @@ function sync(){
     list=rank(state.q).filter(hit=>matches(hit.repo));
   } else list=D.repos.filter(matches).map(repo=>({repo}));
   const compare=Object.hasOwn(sorters,state.sort)?sorters[state.sort]:state.q?null:sorters.stars;
-  if(compare)list.sort((a,b)=>compare(a.repo,b.repo));
+  if(compare)list.sort((a,b)=>!!a.missing?.length-!!b.missing?.length||compare(a.repo,b.repo));
   for(const[name,b]of navButtons)b.setAttribute("aria-pressed",String(state.group===name));
   groupSel.value=state.group;
   const p=new URLSearchParams();

@@ -125,3 +125,21 @@ test("recent sorts matches before limiting results", async () => {
   expect(result.results[0].name).toBe("b/design-kit");
   expect(result.results[0].starredAt).toBe("2026-12-01T00:00:00Z");
 });
+
+test("repositories that match only some of the words follow those that match them all", async () => {
+  const ws = tempDir();
+  const starredAt = "2026-12-01T00:00:00Z";
+  await build(ws, [
+    repo({ nameWithOwner: "a/rust-cli-kit", description: null, stars: 1, starredAt: "2025-01-01T00:00:00Z" }),
+    repo({ nameWithOwner: "b/rust", description: null, stars: 90000, starredAt }),
+    repo({ nameWithOwner: "c/unrelated", description: null, starredAt }),
+  ]);
+  for (const recent of [[], ["--recent"]]) {
+    const found = search(ws, "rust kit", ...recent);
+    expect(found.results.map((r: { name: string }) => r.name)).toEqual(["a/rust-cli-kit", "b/rust"]);
+    expect([found.total, found.partial]).toEqual([2, 1]);
+    expect(found.results[0].missing).toBeUndefined();
+    expect(found.results[1].missing).toEqual(["kit"]);
+  }
+  expect(search(ws, "unfindable words").total).toBe(0);
+});
