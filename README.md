@@ -114,8 +114,9 @@ limit, space the calls with `ai-min-interval-ms`. When the provider answers with
 
 `site-dir` writes a searchable website next to the list:
 
-- `index.html`: a single file with no dependencies. It has search, group and language filters,
-  sorting and dark mode, and the URL keeps the filter state so a view can be shared.
+- `index.html`: a page with no dependencies. It has search, group and language filters,
+  sorting and dark mode, and the URL keeps the filter state so a view can be shared. The 120 most
+  starred repositories are in the HTML, for search engines and readers without JavaScript.
 - `stars.json` contains one repository per line.
 - [`llms.txt` and `search.mjs`](#search-from-an-agent) let agents discover the catalogue and query it locally.
 - `feed.xml`: an Atom feed of your latest stars.
@@ -156,6 +157,11 @@ that commits made with the workflow token may not trigger a branch build, so the
 above is the reliable way.
 
 The single outputs remain available: `html-output`, `json-output`, `feed-output`.
+
+Up to 500 KB of repositories (about 600), the page holds them all and also works opened from the
+disk. Past that, it loads them from the JSON file, which must be published with it and needs a web
+server. When there is no `json-output` in the folder of the page or below, the data is written next
+to the page: `index.stars.json` for `index.html`.
 
 ## Search from an agent
 

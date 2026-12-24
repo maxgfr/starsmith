@@ -55,6 +55,9 @@ export const fr: Messages = {
     result: "{count} dépôt",
     results: "{count} dépôts",
     partial: "{count} avec une partie des mots seulement",
+    loading: "Chargement de la liste complète…",
+    loadError:
+      "{file} n'a pas pu être chargé : seuls les {count} dépôts qui ont le plus de stars sont affichés, sans recherche.",
     noResults: "Aucun dépôt ne correspond.",
     theme: "Basculer le mode sombre",
     homepage: "Site",
