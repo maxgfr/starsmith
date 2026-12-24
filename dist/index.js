@@ -497,6 +497,9 @@ async function main() {
   } else {
     data = JSON.parse(await readFile(source, "utf8"));
   }
+  const found = Array.isArray(data.repos) ? data.repos.length : 0;
+  if (!Array.isArray(data.repos) || (data.total ?? found) !== found)
+    throw Error(\`Incomplete catalogue: \${found} of \${data.total ?? "?"} repositories\`);
   const hits = createSearch(data.repos)(query, values.skills);
   if (values.recent)
     hits.sort(

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
-import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { execFileSync, spawnSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RestFn } from "../src/github/client.js";
 import { run } from "../src/run.js";
@@ -174,4 +174,26 @@ test("an elided French article is not a word, while the languages C and D still 
   expect(names("D")).toEqual(["y/dmd"]);
   expect(names("D compiler")[0]).toBe("y/dmd");
   expect(names("C")).toEqual(["z/tcc"]);
+});
+
+/** The CLI on a catalogue of its own: its exit code and what it writes. */
+function cli(ws: string, ...args: string[]) {
+  const { status, stdout, stderr } = spawnSync("node", [join(ws, "docs/search.mjs"), ...args], {
+    encoding: "utf8",
+  });
+  return { status, stdout, stderr };
+}
+
+test("an incomplete catalogue is an error, not a search without result", async () => {
+  const ws = tempDir();
+  await build(ws, REPOS);
+  const source = join(ws, "other.json");
+  for (const catalogue of [{ total: 8, repos: [] }, { total: 8 }, {}]) {
+    writeFileSync(source, JSON.stringify(catalogue));
+    const { status, stdout, stderr } = cli(ws, "react", "--source", source);
+    expect([status, stdout]).toEqual([1, ""]);
+    expect(stderr).toStartWith("Incomplete catalogue");
+  }
+  writeFileSync(source, JSON.stringify({ total: 0, repos: [] }));
+  expect(cli(ws, "react", "--source", source).status).toBe(0);
 });
