@@ -103,3 +103,10 @@ test("a small catalogue stays one file, which works from the disk, and is readab
   expect(cards(html)[0]).toContain("facebook / </span>react</a></h3><p>Description of react</p>");
   expect(html).toContain('aria-live="polite">8 dépôts</p>');
 });
+
+test("the header counts one repository, language or group in the singular", async () => {
+  const { html } = await build(REPOS, { "html-output": "index.html", "group-by": "none" });
+  expect(html).toContain("<span>8 repositories · 5 languages · 1 group</span>");
+  const one = await build(REPOS.slice(0, 1), { "html-output": "index.html", locale: "fr" });
+  expect(one.html).toContain("<span>1 dépôt · 1 langage · 1 groupe</span>");
+});

@@ -287,18 +287,18 @@ export function renderHtml(model: HtmlModel): string {
   const title = escapeHtml(model.title);
   const lang = escapeHtml(model.locale);
   const languages = new Set(model.repos.map((r) => r.language).filter(Boolean)).size;
-  const summary = format(t.html.summary, {
-    count: model.repos.length.toLocaleString(model.locale),
-    languages,
-    groups: model.groups.length,
-  });
+  const counted = (n: number, one: string, many: string) =>
+    format(n === 1 ? one : many, { count: n.toLocaleString(model.locale) });
+  const status = counted(model.repos.length, t.html.result, t.html.results);
+  const summary = [
+    status,
+    counted(languages, t.html.language, t.html.languages),
+    counted(model.groups.length, t.html.group, t.html.groups),
+  ].join(" · ");
   const stars = new Intl.NumberFormat(model.locale, { notation: "compact", maximumFractionDigits: 1 });
   const first = [...model.repos]
     .sort((a, b) => b.stars - a.stars || a.name.localeCompare(b.name))
     .slice(0, PAGE_SIZE);
-  const status = format(model.repos.length === 1 ? t.html.result : t.html.results, {
-    count: model.repos.length.toLocaleString(model.locale),
-  });
   const user = escapeHtml(model.username);
   const links = [
     `<a href="https://github.com/${user}?tab=stars">${escapeHtml(t.html.stars)} ↗</a>`,
