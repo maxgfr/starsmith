@@ -154,3 +154,24 @@ test("a word found inside another one of the name follows the repositories that 
   const names = search(ws, "git").results.map((r: { name: string }) => r.name);
   expect(names).toEqual(["b/gitui", "a/history", "digitalsamba/video"]);
 });
+
+test("an elided French article is not a word, while the languages C and D still are", async () => {
+  const ws = tempDir();
+  await build(ws, [
+    repo({ nameWithOwner: "w/kit", description: "Design system and interface kit" }),
+    repo({ nameWithOwner: "x/etat", description: "Le système de l’État, d'après la charte", language: null }),
+    repo({ nameWithOwner: "y/dmd", description: "The reference compiler", language: "D" }),
+    repo({ nameWithOwner: "z/tcc", description: "C's smallest compiler", language: "Assembly" }),
+  ]);
+  const names = (query: string) => search(ws, query).results.map((r: { name: string }) => r.name);
+  for (const query of ["design d'interface", "design d’interface", "Qu'est-ce qu'une interface design"]) {
+    const [first] = search(ws, query).results;
+    expect(first.name).toBe("w/kit");
+    expect(first.matched).toEqual(expect.arrayContaining(["design", "interface"]));
+  }
+  expect(search(ws, "design d'interface")).toMatchObject({ total: 1, partial: 0 });
+  expect(search(ws, "l'état")).toMatchObject({ total: 1, partial: 0 });
+  expect(names("D")).toEqual(["y/dmd"]);
+  expect(names("D compiler")[0]).toBe("y/dmd");
+  expect(names("C")).toEqual(["z/tcc"]);
+});

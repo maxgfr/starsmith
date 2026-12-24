@@ -558,12 +558,16 @@ function createSearch(repos) {
       " ",
     ),
   );
+  // "d'interface" is "interface", in a query as in a description. Not "C's", the language C.
+  const elision =
+    /(?<![\\p{L}\\p{N}])(?:[cdjlmnst]|(?:jus|lors|puis)?qu)['\u2019](?=[\\p{L}\\p{N}])(?!s(?![\\p{L}\\p{N}]))/gu;
   const tokens = (text) =>
     (
       text
         .normalize("NFKD")
         .replace(/\\p{M}/gu, "")
         .toLowerCase()
+        .replace(elision, "")
         .match(/[\\p{L}\\p{N}]+(?:\\+\\+|#)?/gu) || []
     ).map((t) => aliases.get(t) ?? t);
   const related = new Map([
