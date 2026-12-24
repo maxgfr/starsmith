@@ -24,12 +24,14 @@ export function renderStats(repos: Repo[], t: Messages, topN = 10): string {
 
   const ranked = [...languages.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   const top = ranked.slice(0, topN);
-  const rest = repos.length - top.reduce((sum, [, n]) => sum + n, 0);
+  const rest = ranked.slice(topN).reduce((sum, [, n]) => sum + n, 0);
+  const none = repos.filter((r) => !r.language).length;
   const pie = [
     "```mermaid",
     `pie showData title ${t.topLanguages}`,
     ...top.map(([name, n]) => `    ${quote(name)} : ${n}`),
     ...(rest > 0 ? [`    ${quote(t.otherLanguages)} : ${rest}`] : []),
+    ...(none > 0 ? [`    ${quote(t.noLanguage)} : ${none}`] : []),
     "```",
   ];
 

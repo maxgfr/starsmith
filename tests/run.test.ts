@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from 
 import { join } from "node:path";
 import { AiCallError } from "../src/ai/client.js";
 import { STATE_PATH } from "../src/constants.js";
+import { messages } from "../src/i18n/index.js";
 import { log } from "../src/log.js";
+import { renderStats } from "../src/render/stats.js";
 import { run, safePath } from "../src/run.js";
 import type { Repo } from "../src/types.js";
 import { config, fakeAi, noGraphql, REPOS, repo, tempDir } from "./helpers.js";
@@ -568,4 +570,16 @@ describe("run with AI", () => {
     const result = await go(ws);
     expect(result.changes.map((c) => c.path)).toEqual([STATE_PATH]);
   });
+});
+
+test("the language chart does not count the repositories without a language as another language", async () => {
+  const t = messages("en");
+  const repos = [
+    ...["Go", "Go", "Rust", "Zig"].map((language, i) => repo({ nameWithOwner: `a/${i}`, language })),
+    repo({ nameWithOwner: "a/list", language: null }),
+  ];
+  const chart = renderStats(repos, t, 1);
+  expect(chart).toContain('"Other languages" : 2');
+  expect(chart).toContain('"No language" : 1');
+  expect(renderStats(repos.slice(0, 4), t, 1)).not.toContain("No language");
 });

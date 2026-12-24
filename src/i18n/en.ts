@@ -16,6 +16,7 @@ export const en = {
   topLanguages: "Top languages",
   starsPerYear: "Stars per year",
   otherLanguages: "Other languages",
+  noLanguage: "No language",
   legend: "Legend",
   showRepos: "Show {count} repositories",
   seeAll: "→ All {count} repositories",

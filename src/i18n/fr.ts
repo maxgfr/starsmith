@@ -16,6 +16,7 @@ export const fr: Messages = {
   topLanguages: "Langages principaux",
   starsPerYear: "Stars par année",
   otherLanguages: "Autres langages",
+  noLanguage: "Sans langage",
   legend: "Légende",
   showRepos: "Afficher {count} dépôts",
   seeAll: "→ Les {count} dépôts",
