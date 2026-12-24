@@ -632,7 +632,14 @@ function createSearch(repos) {
       if (partial) missing = [];
       else if (literal && !matched.length) continue;
       // The query norm is constant for all documents. Exact repository names win.
-      const score = dot / norm + (exact ? 100 : partial ? 1 : 0);
+      // Inside a word it can be there by chance ("git" in "digitalsamba"): shown, but not put first.
+      const starts =
+        partial &&
+        name
+          .split(literal)
+          .slice(0, -1)
+          .some((before) => !/[\\p{L}\\p{N}]$/u.test(before));
+      const score = dot / norm + (exact ? 100 : starts ? 1 : 0);
       const paths = repo.skills || [];
       const links = paths
         .map((path) => {

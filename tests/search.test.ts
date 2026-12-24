@@ -143,3 +143,14 @@ test("repositories that match only some of the words follow those that match the
   }
   expect(search(ws, "unfindable words").total).toBe(0);
 });
+
+test("a word found inside another one of the name follows the repositories that have the word", async () => {
+  const ws = tempDir();
+  await build(ws, [
+    repo({ nameWithOwner: "digitalsamba/video", description: "Videos made by agents", stars: 90000 }),
+    repo({ nameWithOwner: "a/history", description: "Reads the history of a git repository", stars: 1 }),
+    repo({ nameWithOwner: "b/gitui", description: "A terminal interface", stars: 1 }),
+  ]);
+  const names = search(ws, "git").results.map((r: { name: string }) => r.name);
+  expect(names).toEqual(["b/gitui", "a/history", "digitalsamba/video"]);
+});
