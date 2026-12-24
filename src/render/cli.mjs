@@ -18,7 +18,9 @@ async function main() {
   if (values.help) return console.log(usage);
   const limit = Number(values.limit);
   if (!query || !Number.isInteger(limit) || limit < 1 || limit > 100) throw Error(usage);
-  const source = values.source || new URL(__CATALOG__, import.meta.url);
+  // An unset variable, most often: the wrong catalogue must not answer in its place.
+  if (values.source?.trim() === "") throw Error("--source is empty: give a path or an https URL");
+  const source = values.source ?? new URL(__CATALOG__, import.meta.url);
   let data;
   if (typeof source === "string" && source.startsWith("https://")) {
     const response = await fetch(source, { signal: AbortSignal.timeout(15000) });

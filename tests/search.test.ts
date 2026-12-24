@@ -197,3 +197,13 @@ test("an incomplete catalogue is an error, not a search without result", async (
   writeFileSync(source, JSON.stringify({ total: 0, repos: [] }));
   expect(cli(ws, "react", "--source", source).status).toBe(0);
 });
+
+test("an empty --source is refused rather than replaced by the catalogue of the site", async () => {
+  const ws = tempDir();
+  await build(ws, REPOS);
+  for (const source of ["", " "]) {
+    const { status, stdout, stderr } = cli(ws, "react", "--source", source);
+    expect([status, stdout]).toEqual([1, ""]);
+    expect(stderr).toStartWith("--source is empty");
+  }
+});
