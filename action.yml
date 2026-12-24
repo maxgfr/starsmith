@@ -154,7 +154,7 @@ inputs:
     description: "Public URL of the site, e.g. https://you.github.io/awesome-stars/. Adds a search link to the Markdown and sharing tags to the site."
     required: false
   html-output:
-    description: "Also write a searchable single-page site here, e.g. docs/index.html for GitHub Pages."
+    description: "Also write a searchable single-page site here, e.g. docs/index.html for GitHub Pages. A large list loads its data from a JSON file written next to it: publish both."
     required: false
   json-output:
     description: "Also write the data as JSON here, e.g. stars.json."

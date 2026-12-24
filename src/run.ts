@@ -17,7 +17,7 @@ import { byStarredDesc } from "./pipeline/sort.js";
 import { renderAgents } from "./render/agents.js";
 import { renderFeed } from "./render/feed.js";
 import { shieldsText, UPDATED, UPDATED_BADGE } from "./render/format.js";
-import { renderHtml } from "./render/html.js";
+import { fitsInPage, renderHtml } from "./render/html.js";
 import { jsonRepos, renderJson } from "./render/json.js";
 import { groupLabel, type OutputFile, renderMarkdown } from "./render/markdown.js";
 import { hash, loadState, pruneState, type State, serializeState } from "./state.js";
@@ -203,8 +203,21 @@ export async function run(options: RunOptions): Promise<RunResult> {
     );
   }
   if (config.htmlOutput) {
-    const htmlDir = posix.dirname(safePath(config.htmlOutput));
+    const page = safePath(config.htmlOutput);
+    const htmlDir = posix.dirname(page);
     const relative = (path: string) => (path ? posix.relative(htmlDir, safePath(path)) : null);
+    const jsonHref = relative(config.jsonOutput);
+    let dataHref: string | null = null;
+    if (!fitsInPage(json)) {
+      dataHref = jsonHref;
+      // Only what is in the folder of the page is sure to be published with it.
+      if (!dataHref || dataHref.startsWith("../")) {
+        const path = `${page.slice(0, page.length - posix.extname(page).length)}.stars.json`;
+        outputs.push({ path, contents: renderJson(username, json) });
+        dataHref = relative(path) as string;
+      }
+      log.info(`${page} loads its repositories from ${posix.join(htmlDir, dataHref)}: publish both`);
+    }
     outputs.push({
       path: config.htmlOutput,
       contents: renderHtml({
@@ -218,7 +231,8 @@ export async function run(options: RunOptions): Promise<RunResult> {
         t,
         siteUrl: config.siteUrl || null,
         feedHref: relative(config.feedOutput),
-        jsonHref: relative(config.jsonOutput),
+        jsonHref,
+        dataHref,
         agentsHref: config.siteDir ? relative(`${config.siteDir}/llms.txt`) : null,
         sourceRepo: options.repository ?? null,
       }),

@@ -55,6 +55,9 @@ export const en = {
     result: "{count} repository",
     results: "{count} repositories",
     partial: "{count} with only some of the words",
+    loading: "Loading the full list…",
+    loadError:
+      "{file} could not be loaded: only the {count} most starred repositories are shown, without search.",
     noResults: "No repository matches.",
     theme: "Toggle dark mode",
     homepage: "Homepage",
