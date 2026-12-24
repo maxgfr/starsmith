@@ -233,6 +233,9 @@ function digestHtml(text: string): string {
     .join("");
 }
 
+/** A path as a relative URL: a `#` or a `?` in a file name would end it. */
+const pathUrl = (path: string) => path.split("/").map(encodeURIComponent).join("/");
+
 const safeUrl = (url: string | null) => (url && /^https?:\/\//i.test(url) ? escapeHtml(url) : null);
 
 /** Same markup as card() of the script, which redraws the list once it has the repositories. */
@@ -272,9 +275,7 @@ export function renderHtml(model: HtmlModel): string {
     t: t.html,
     groups: model.groups,
     total: model.repos.length,
-    ...(model.dataHref
-      ? { src: model.dataHref.split("/").map(encodeURIComponent).join("/") }
-      : { repos: "__REPOS__" }),
+    ...(model.dataHref ? { src: pathUrl(model.dataHref) } : { repos: "__REPOS__" }),
   };
   // Repositories go one per line, like data.json, so a changed star is a one-line diff.
   const json = scriptJson(JSON.stringify(data)).replace('"__REPOS__"', () =>
@@ -301,9 +302,9 @@ export function renderHtml(model: HtmlModel): string {
   const user = escapeHtml(model.username);
   const links = [
     `<a href="https://github.com/${user}?tab=stars">${escapeHtml(t.html.stars)} ↗</a>`,
-    model.feedHref ? `<a href="${escapeHtml(model.feedHref)}">${escapeHtml(t.html.feed)}</a>` : "",
-    model.agentsHref ? `<a href="${escapeHtml(model.agentsHref)}">llms.txt</a>` : "",
-    model.jsonHref ? `<a href="${escapeHtml(model.jsonHref)}">${escapeHtml(t.html.data)}</a>` : "",
+    model.feedHref ? `<a href="${escapeHtml(pathUrl(model.feedHref))}">${escapeHtml(t.html.feed)}</a>` : "",
+    model.agentsHref ? `<a href="${escapeHtml(pathUrl(model.agentsHref))}">llms.txt</a>` : "",
+    model.jsonHref ? `<a href="${escapeHtml(pathUrl(model.jsonHref))}">${escapeHtml(t.html.data)}</a>` : "",
     model.sourceRepo
       ? `<a href="https://github.com/${escapeHtml(model.sourceRepo)}">${escapeHtml(t.html.source)} ↗</a>`
       : "",
@@ -321,7 +322,7 @@ export function renderHtml(model: HtmlModel): string {
     site ? `<link rel="canonical" href="${site}">` : "",
     site ? `<meta property="og:url" content="${site}">` : "",
     model.feedHref
-      ? `<link rel="alternate" type="application/atom+xml" title="${title}" href="${escapeHtml(model.feedHref)}">`
+      ? `<link rel="alternate" type="application/atom+xml" title="${title}" href="${escapeHtml(pathUrl(model.feedHref))}">`
       : "",
   ].filter(Boolean);
   const promo = format(escapeHtml(t.html.makeYourOwn), { tool: `<a href="${TOOL_URL}">${TOOL_NAME}</a>` });

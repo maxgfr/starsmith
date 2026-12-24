@@ -62,6 +62,11 @@ describe("the page of a large catalogue", () => {
       expect(data.repos).toBeUndefined();
       expect(data.total).toBe(5000);
       expect(join(dir, decodeURIComponent(data.src))).toBe(file);
+      const link = html.match(/<a href="([^"]*)">JSON data</)?.[1];
+      if (options["json-output"] ?? options["site-dir"]) {
+        const { pathname } = new URL(link as string, `https://example.org/${dir}/`);
+        expect(decodeURIComponent(pathname)).toBe(`/${options["json-output"] ?? file}`);
+      }
       expect(files).toContain(file);
       const { total, repos } = JSON.parse(read(file));
       expect(total).toBe(5000);
